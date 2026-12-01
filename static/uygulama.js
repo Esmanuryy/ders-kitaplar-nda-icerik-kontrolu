@@ -24,6 +24,21 @@
   let pdfDosya = null, sonuc = null, filtre = "HEPSI", arama = "", siralama = "sayfa", gosterilen = SAYFA_BOYUTU;
   let sureSayaci = null;
 
+  const azHareket = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const bekleMs = (ms) => new Promise((r) => setTimeout(r, azHareket() ? 0 : ms));
+
+  // Sayı 0'dan hedefe doğru yumuşakça sayarak artar
+  function say(hedef, deger, bicim = (x) => String(Math.round(x))) {
+    if (azHareket() || !deger) { hedef.textContent = bicim(deger); return; }
+    const bas = performance.now(), sure = 900;
+    const adim = (t) => {
+      const k = Math.min(1, (t - bas) / sure), e = 1 - Math.pow(1 - k, 3);
+      hedef.textContent = bicim(deger * e);
+      if (k < 1) requestAnimationFrame(adim);
+    };
+    requestAnimationFrame(adim);
+  }
+
   function el(etiket, sinif, metin) {
     const e = document.createElement(etiket);
     if (sinif) e.className = sinif;
@@ -57,7 +72,10 @@
     $("#yukle").classList.toggle("kapali", !tur);
     $("#yukle").setAttribute("aria-disabled", String(!tur));
     $("#tur-uyari").classList.toggle("gizli", !!tur);
-    $("#denetle-btn").disabled = !tur || (pdfSekmesi() ? !pdfDosya : $("#metin-girdi").value.trim().length < 3);
+    const kitapHazir = pdfSekmesi() ? !!pdfDosya : $("#metin-girdi").value.trim().length >= 3;
+    $("#denetle-btn").disabled = !tur || !kitapHazir;
+    $("#adim-tur").classList.toggle("tamam", !!tur);           // tamamlanan adımda numara yerine onay işareti
+    $("#adim-kitap").classList.toggle("tamam", !!tur && kitapHazir);
   }
 
   function dosyaSec(dosya) {
@@ -85,6 +103,8 @@
     $("#bekle").classList.toggle("acik", acik);
     clearInterval(sureSayaci);
     if (acik) {
+      document.querySelectorAll("#asamalar li").forEach((li) => li.classList.remove("bitti", "simdi"));
+      $("#asamalar").classList.toggle("gizli", !pdfSekmesi());   // yapıştırılan metin çok hızlı biter
       const bas = Date.now();
       ilerleme("Hazırlanıyor…", 0);
       $("#bekle-sure").textContent = "0 sn";
@@ -92,7 +112,22 @@
     }
   }
 
+  const ASAMALAR = [["pdf", /PDF|Dosya yükleniyor|Hazırlanıyor|Başlıyor|Sırada/], ["tdk", /TDK/], ["ozel", /Özel isim/],
+    ["metin", /Metin denetleniyor/]];
+
+  function asamaGoster(asama) {
+    let simdi = ASAMALAR.findIndex(([, d]) => d.test(asama));
+    if (/Tamamlandı/.test(asama)) simdi = ASAMALAR.length;
+    if (simdi < 0) return;
+    document.querySelectorAll("#asamalar li").forEach((li) => {
+      const i = ASAMALAR.findIndex(([k]) => k === li.dataset.asama);
+      li.classList.toggle("bitti", i < simdi);
+      li.classList.toggle("simdi", i === simdi);
+    });
+  }
+
   function ilerleme(asama, yuzde) {
+    asamaGoster(asama);
     $("#bekle-asama").textContent = asama;
     $("#bekle-yuzde").textContent = "%" + yuzde;
     $("#bekle-cubuk").style.width = yuzde + "%";
@@ -146,6 +181,8 @@
       }
       sonuc = await isiIzle(is.is_id);
       sonuc.id = is.is_id;
+      ilerleme("Tamamlandı", 100);
+      await bekleMs(450);                                     // son aşamanın onayı görünsün
       filtre = "HEPSI"; arama = ""; $("#ara").value = ""; gosterilen = SAYFA_BOYUTU;
       sonuclariGoster();
     } catch (e) {
@@ -218,13 +255,23 @@
     return l;
   }
 
-  function listeyiCiz() {
+  function listeyiCiz(ekle = false) {
     const l = suzulmus(), liste = $("#liste");
-    liste.replaceChildren();
+    const once = ekle ? liste.children.length : 0;
+    if (!ekle) {                                             // yeni liste: kartlar sırayla belirir
+      liste.replaceChildren();
+      liste.classList.remove("yeni");
+      void liste.offsetWidth;
+      liste.classList.add("yeni");
+    }
     if (!l.length) {
       liste.append(el("p", "bos", sonuc.bulgular.length ? "Bu süzgece uyan bulgu yok." : "Hiç hata bulunamadı."));
     } else {
-      l.slice(0, gosterilen).forEach((b) => liste.append(kartYap(b)));
+      l.slice(once, gosterilen).forEach((b, i) => {
+        const kart = kartYap(b);
+        kart.style.animationDelay = Math.min(i, 12) * 0.035 + "s";
+        liste.append(kart);
+      });
     }
     $("#daha").classList.toggle("gizli", l.length <= gosterilen);
     $("#daha-btn").textContent = "Daha fazla göster (" + (l.length - gosterilen) + " bulgu daha)";
@@ -262,9 +309,10 @@
     [["toplam", s.toplam_bulgu, "toplam bulgu"], ["argo", s.sayilar.ARGO, "argo / uygunsuz"],
       ["yazim", s.sayilar.YAZIM, "yazım"], ["nokta", s.sayilar.NOKTALAMA, "noktalama"],
       ["ozel", s.ozel_isimler.length, "ayrılan özel isim"]].forEach(([sinif, sayi, ad]) => {
-      const k = el("div", sinif);
-      k.append(el("b", null, String(sayi)), el("span", null, ad));
+      const k = el("div", sinif), b = el("b", null, "0");
+      k.append(b, el("span", null, ad));
       ozet.append(k);
+      say(b, sayi);
     });
 
     degerlendirmeyiCiz(s.degerlendirme);
@@ -292,7 +340,9 @@
     filtreleriCiz();
     listeyiCiz();
     const bolum = $("#sonuclar");
-    bolum.classList.remove("gizli");
+    bolum.classList.remove("gizli", "kapaniyor", "goster");
+    void bolum.offsetWidth;
+    bolum.classList.add("goster");
     $("#yeni-btn").classList.remove("gizli");
     bolum.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -303,10 +353,14 @@
   function degerlendirmeyiCiz(d) {
     const kutu = $("#degerlendirme");
     kutu.className = "kart degerlendirme " + d.seviye;
-    $("#deg-puan").textContent = d.puan;
-    const cevre = 2 * Math.PI * 52;                     // puan halkası: puan kadar dolar
-    $("#deg-halka").style.strokeDasharray = cevre;
-    $("#deg-halka").style.strokeDashoffset = cevre * (1 - d.puan / 100);
+    say($("#deg-puan"), d.puan);
+    const cevre = 2 * Math.PI * 52, halka = $("#deg-halka");  // puan halkası boştan başlayıp puan kadar dolar
+    halka.style.transition = "none";
+    halka.style.strokeDasharray = cevre;
+    halka.style.strokeDashoffset = cevre;
+    void halka.getBoundingClientRect();
+    halka.style.transition = "";
+    requestAnimationFrame(() => { halka.style.strokeDashoffset = cevre * (1 - d.puan / 100); });
     $("#deg-seviye").textContent = d.seviye_adi;
     $("#deg-yorum").textContent = d.yorum;
     $("#deg-binde").textContent = sayi(d.binde);
@@ -320,7 +374,7 @@
       const t = d.turler[kod], satir = el("div", "tur-satir " + sinif);
       const cubuk = el("span", "tur-cubuk");
       const dolu = el("span");
-      dolu.style.width = (t.hata / enBuyuk * 100) + "%";
+      requestAnimationFrame(() => requestAnimationFrame(() => { dolu.style.width = (t.hata / enBuyuk * 100) + "%"; }));
       cubuk.append(dolu);
       satir.append(el("span", "tur-ad", KRITER[kod].ad), cubuk,
         el("span", "tur-deger", t.hata + " yer · 1000 kelimede " + sayi(t.binde)));
@@ -343,6 +397,7 @@
     gSonOdak = document.activeElement;
     gAcik = { no, b };
     $("#gosterici").hidden = false;
+    requestAnimationFrame(() => $("#gosterici").classList.add("acik"));
     document.body.classList.add("kilitli");
     sayfaCiz();
     $("#g-kapat").focus();
@@ -392,7 +447,8 @@
   function sayfaKapat() {
     if (!gAcik) return;
     gAcik = null;
-    $("#gosterici").hidden = true;
+    $("#gosterici").classList.remove("acik");
+    bekleMs(260).then(() => { if (!gAcik) $("#gosterici").hidden = true; });
     document.body.classList.remove("kilitli");
     if (gSonOdak) gSonOdak.focus();
   }
@@ -437,16 +493,20 @@
   $("#denetle-btn").addEventListener("click", denetle);
   $("#ara").addEventListener("input", (e) => { arama = e.target.value; gosterilen = SAYFA_BOYUTU; listeyiCiz(); });
   $("#sirala").addEventListener("change", (e) => { siralama = e.target.value; listeyiCiz(); });
-  $("#daha-btn").addEventListener("click", () => { gosterilen += SAYFA_BOYUTU; listeyiCiz(); });
+  $("#daha-btn").addEventListener("click", () => { gosterilen += SAYFA_BOYUTU; listeyiCiz(true); });
   $("#yazdir-btn").addEventListener("click", () => { gosterilen = Infinity; listeyiCiz(); window.print(); });
   // Yeni denetim: sonuçlar kapanır, form temizlenir. Seçilen kitap türü ve seçenekler korunur.
-  $("#yeni-btn").addEventListener("click", () => {
-    $("#sonuclar").classList.add("gizli");
+  $("#yeni-btn").addEventListener("click", async () => {
+    $("#sonuclar").classList.add("kapaniyor");
     $("#yeni-btn").classList.add("gizli");
+    await bekleMs(250);
+    $("#sonuclar").classList.add("gizli");
     $("#pdf-girdi").value = "";
     $("#metin-girdi").value = "";
     dosyaSec(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
+  const ust = $("#ust");
+  window.addEventListener("scroll", () => ust.classList.toggle("kaydi", window.scrollY > 8), { passive: true });
   dugmeDurumu();
 })();

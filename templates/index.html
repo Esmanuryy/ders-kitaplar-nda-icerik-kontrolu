@@ -9,7 +9,7 @@
 </head>
 <body>
 
-<header class="ust">
+<header class="ust" id="ust">
   <div class="kap ust-ic">
     <a class="marka" href="/" aria-label="Ders Kitabı Denetleyici ana sayfa">
       <span class="marka-simge" aria-hidden="true">
@@ -27,16 +27,17 @@
 <main class="kap ana">
 
   <section class="giris" id="denetle" aria-labelledby="denetle-baslik">
-    <div class="giris-baslik">
+    <div class="giris-baslik belir">
+      <p class="ust-etiket">Ders kitabı içerik denetimi</p>
       <h1 id="denetle-baslik">Ders kitabını denetleyin</h1>
       <p>Argo ifadeleri, yazım ve noktalama hatalarını sayfa numarası, açıklama ve doğru yazılışıyla listeler.</p>
     </div>
 
-    <div class="kart form-kart">
+    <div class="kart form-kart belir" style="--gecikme: .08s">
 
       <!-- 1. Kitap türü -->
       <fieldset class="adim tur-sec" id="adim-tur">
-        <legend class="adim-baslik"><span class="adim-no">1</span>Kitap türü <span class="zorunlu">zorunlu</span></legend>
+        <legend class="adim-baslik"><span class="adim-no"><span>1</span></span>Kitap türü <span class="zorunlu">zorunlu</span></legend>
         <div class="tur-secenekler">
           <label class="tur">
             <input type="radio" name="tur" value="sozel" required>
@@ -54,7 +55,7 @@
 
       <!-- 2. Kitap -->
       <div class="adim" id="adim-kitap">
-        <h2 class="adim-baslik"><span class="adim-no">2</span>Kitap</h2>
+        <h2 class="adim-baslik"><span class="adim-no"><span>2</span></span>Kitap</h2>
         <div class="sekmeler" role="tablist" aria-label="Giriş yöntemi">
           <button class="sekme" role="tab" id="sekme-pdf" aria-selected="true" aria-controls="panel-pdf">PDF yükle</button>
           <button class="sekme" role="tab" id="sekme-metin" aria-selected="false" aria-controls="panel-metin" tabindex="-1">Metin yapıştır</button>
@@ -83,7 +84,7 @@
 
       <!-- 3. Seçenekler -->
       <div class="adim" id="adim-secenek">
-        <h2 class="adim-baslik"><span class="adim-no">3</span>Seçenekler</h2>
+        <h2 class="adim-baslik"><span class="adim-no"><span>3</span></span>Seçenekler</h2>
         <div class="secenekler">
           <label class="anahtar">
             <input type="checkbox" id="tdk-sec" checked>
@@ -100,11 +101,13 @@
 
       <div class="form-alt">
         <div class="uyari hata gizli" id="hata" role="alert"></div>
-        <button class="btn buyuk" id="denetle-btn" disabled>Denetimi başlat</button>
+        <button class="btn buyuk" id="denetle-btn" disabled>Denetimi başlat
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M13.2 5.3 19.9 12l-6.7 6.7-1.4-1.4 4.3-4.3H4v-2h12.1l-4.3-4.3 1.4-1.4Z"/></svg>
+        </button>
       </div>
     </div>
 
-    <ul class="kapsam" aria-label="Denetlenen konular">
+    <ul class="kapsam belir" style="--gecikme: .16s" aria-label="Denetlenen konular">
       <li><span class="isaret argo"></span>Argo ve uygunsuz ifadeler</li>
       <li><span class="isaret yazim"></span>Yazım, büyük-küçük harf ve kesme işareti</li>
       <li><span class="isaret nokt"></span>Noktalama</li>
@@ -181,6 +184,12 @@
       <span class="donen" aria-hidden="true"></span>
       <strong>Kitap denetleniyor</strong>
     </div>
+    <ol class="asamalar" id="asamalar">
+      <li data-asama="pdf">Kitap okunuyor</li>
+      <li data-asama="tdk">TDK sözlüğü hazırlanıyor</li>
+      <li data-asama="ozel">Özel isimler ayrılıyor</li>
+      <li data-asama="metin">Kelimeler ve noktalama denetleniyor</li>
+    </ol>
     <p class="bekle-asama" id="bekle-asama">Hazırlanıyor…</p>
     <div class="cubuk" aria-hidden="true"><div id="bekle-cubuk"></div></div>
     <p class="bekle-alt"><span id="bekle-yuzde">%0</span><span id="bekle-sure">0 sn</span></p>

@@ -29,6 +29,10 @@ def yazim_onerileri(kucuk, sozluk, tdk) -> list[str]:
         oneriler += tdk.yazim_onerisi(kucuk)
         canli = getattr(tdk, "sozluk_canli", tdk.sozluk)
     adaylar = [c for c in sozluk.oneriler(kucuk) if not sozluk.ozel_isim_mi(c)]
+    # İki noktalı/çengelli harfin yeri karışmışsa (keşistir -> kesiştir) doğrusu en başa konur. Hunspell bu durumda
+    # tek harfi değiştirip anlamsız ama sözlükte olan bir kelime önerebilir (keşiştir).
+    yer_degisen = [c for c in harf_yeri_karisanlar(kucuk) if sozluk.dogru_yazilmis_mi(c)]
+    adaylar = list(dict.fromkeys(yer_degisen + adaylar))
     if canli:
         cevaplar = [canli(tdk_adaylari(c, sozluk)[0]) for c in adaylar]
         if all(c is not None for c in cevaplar):
@@ -46,6 +50,17 @@ YAYGIN_EKLER = frozenset("""a e ya ye ı i u ü yı yi yu yü ın in un ün nın
 KARISAN_HARFLER = [set(c) for c in ("ıi", "oö", "uü", "sş", "cç", "gğk", "bp", "dt", "aâ", "iî", "uû")]
 
 
+def harf_yeri_karisanlar(kelime: str) -> list[str]:
+    """Sık karıştırılan iki harfin yer değiştirdiği hâller: keşistir -> kesiştir, aci -> açı değil (yalnızca takas)."""
+    sonuc = []
+    for i, x in enumerate(kelime):
+        for j in range(i + 1, len(kelime)):
+            y = kelime[j]
+            if x != y and any(x in k and y in k for k in KARISAN_HARFLER):
+                sonuc.append(kelime[:i] + y + kelime[i + 1:j] + x + kelime[j + 1:])
+    return sonuc
+
+
 def yazim_hatasina_benzer(kelime: str, oneri: str) -> bool:
     """Kelime, önerilen kelimenin yazım hatasıyla oluşmuş hâline benziyor mu? Bir harf eksik/fazla
     (Öğrencilr), iki harfin yeri değişmiş ya da sık karıştırılan bir harf yanlış yazılmışsa (Kitablar) evet.
@@ -57,8 +72,10 @@ def yazim_hatasina_benzer(kelime: str, oneri: str) -> bool:
     if len(a) != len(b):
         return False
     farklar = [i for i in range(len(a)) if a[i] != b[i]]
-    if len(farklar) == 2 and farklar[1] == farklar[0] + 1 and farklar[0] > 0:
-        return a[farklar[0]] == b[farklar[1]] and a[farklar[1]] == b[farklar[0]]          # harflerin yeri değişmiş
+    if len(farklar) == 2 and a[farklar[0]] == b[farklar[1]] and a[farklar[1]] == b[farklar[0]]:
+        if farklar[1] == farklar[0] + 1 and farklar[0] > 0:
+            return True                                                    # yan yana iki harfin yeri değişmiş
+        return any(a[farklar[0]] in k and a[farklar[1]] in k for k in KARISAN_HARFLER)   # keşistir / kesiştir
     return (len(farklar) == 1 and farklar[0] > 0
             and any(a[farklar[0]] in k and b[farklar[0]] in k for k in KARISAN_HARFLER))
 
