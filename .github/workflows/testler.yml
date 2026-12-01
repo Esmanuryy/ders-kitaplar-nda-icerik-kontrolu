@@ -1,0 +1,26 @@
+# Her gönderimde otomatik testler ve doğruluk ölçümü GitHub'da çalışır.
+name: Testler
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest            # testler Windows'taki Arial yazı tipini kullanır
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Kütüphaneleri kur
+        run: pip install -r requirements.txt
+      - name: Otomatik testler
+        env:
+          PYTHONUTF8: "1"
+        run: python -W ignore -m unittest discover -s testler -v
+      - name: Doğruluk ölçümü
+        env:
+          PYTHONUTF8: "1"
+        run: python -W ignore olcum.py

@@ -22,6 +22,7 @@
   const SAYFA_BOYUTU = 50;
 
   let pdfDosya = null, sonuc = null, filtre = "HEPSI", arama = "", siralama = "sayfa", gosterilen = SAYFA_BOYUTU;
+  let sayfaAraligi = null;                                  // grafikten seçilen sayfalar: [ilk, son]
   let sureSayaci = null;
 
   const azHareket = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -57,6 +58,7 @@
     $("#panel-pdf").classList.toggle("gizli", !pdf);
     $("#panel-metin").classList.toggle("gizli", pdf);
     $("#etkinlik-secenek").classList.toggle("gizli", !pdf);
+    $("#aralik-secenek").classList.toggle("gizli", !pdf);
     dugmeDurumu();
   }
 
@@ -175,6 +177,8 @@
         f.append("tdk", tdk ? "1" : "0");
         f.append("etkinlik", $("#etkinlik-sec").checked ? "1" : "0");
         f.append("tur", kitapTuru());
+        f.append("ilk", $("#ilk-sayfa").value);
+        f.append("son", $("#son-sayfa").value);
         is = await gonder("/denetle/pdf", f, false);
       } else {
         is = await gonder("/denetle/metin", { metin: $("#metin-girdi").value, tdk, tur: kitapTuru() }, true);
@@ -225,6 +229,13 @@
       });
       ust.append(tekrar);
     }
+    if (b.kriter === "YAZIM" && b.kelime.length >= 2) {
+      const izin = el("button", "izin-btn", "Bu hata değil");
+      izin.type = "button";
+      izin.title = "Kelimeyi izinli kelimelere ekle; bir daha hata sayılmaz";
+      izin.addEventListener("click", () => hataDegil(b, kart, izin));
+      ust.append(izin);
+    }
     const govde = el("div", "bulgu-govde");
     const sol = el("div");
     sol.append(el("div", "kelime", b.kelime));
@@ -247,7 +258,8 @@
   function suzulmus() {
     const a = arama.toLocaleLowerCase("tr");
     const sira = { ARGO: 0, YAZIM: 1, NOKTALAMA: 2 };
-    const l = sonuc.bulgular.filter((b) => (filtre === "HEPSI" || b.kriter === filtre)
+    const aralikta = (b) => !sayfaAraligi || bulguSayfalari(b).some((s) => s >= sayfaAraligi[0] && s <= sayfaAraligi[1]);
+    const l = sonuc.bulgular.filter((b) => (filtre === "HEPSI" || b.kriter === filtre) && aralikta(b)
       && (!a || (b.kelime + " " + b.baglam + " " + b.aciklama).toLocaleLowerCase("tr").includes(a)));
     if (siralama === "tekrar") l.sort((x, y) => y.adet - x.adet || x.sayfa - y.sayfa);
     else if (siralama === "tur") l.sort((x, y) => sira[x.kriter] - sira[y.kriter] || x.sayfa - y.sayfa);
@@ -301,8 +313,9 @@
     $("#sonuc-baslik").textContent = s.dosya;
     const meta = $("#sonuc-meta");
     meta.replaceChildren();
-    [s.kitap_turu, s.sayfa_sayisi + " sayfa", s.paragraf_sayisi + " paragraf",
-      String(s.sure).replace(".", ",") + " saniye"].forEach((m) => meta.append(el("li", null, m)));
+    [s.kitap_turu, s.aralik ? "Sayfa " + s.aralik[0] + "–" + Math.min(s.aralik[1], s.toplam_sayfa || s.aralik[1]) : null,
+      s.sayfa_sayisi + " sayfa", s.paragraf_sayisi + " paragraf",
+      String(s.sure).replace(".", ",") + " saniye"].filter(Boolean).forEach((m) => meta.append(el("li", null, m)));
 
     const ozet = $("#ozet");
     ozet.replaceChildren();
@@ -316,6 +329,9 @@
     });
 
     degerlendirmeyiCiz(s.degerlendirme);
+    sayfaAraligi = null;
+    $("#sayfa-suzgec").classList.add("gizli");
+    yogunlukCiz();
 
     $("#bildirimler").replaceChildren();
     const [tur, mesaj] = TDK_MESAJ[s.tdk_durum] || TDK_MESAJ.kapali;
@@ -337,6 +353,8 @@
 
     $("#indir-csv").href = "/indir/" + s.id + "/csv";
     $("#indir-html").href = "/indir/" + s.id + "/html";
+    $("#indir-pdf").href = "/indir/" + s.id + "/pdf";
+    $("#indir-pdf").classList.toggle("gizli", !s.pdf_rapor);
     filtreleriCiz();
     listeyiCiz();
     const bolum = $("#sonuclar");
@@ -344,7 +362,138 @@
     void bolum.offsetWidth;
     bolum.classList.add("goster");
     $("#yeni-btn").classList.remove("gizli");
+    gecmisCiz();
     bolum.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // ---------------- "Bu hata değil" ----------------
+  function postJson(url, govde) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(govde) })
+      .then((r) => r.json().then((d) => { if (!r.ok) throw new Error(d.hata || "İşlem yapılamadı."); return d; }));
+  }
+
+  function sayilariYenile() {
+    const s = { ARGO: 0, YAZIM: 0, NOKTALAMA: 0 };
+    sonuc.bulgular.forEach((b) => { s[b.kriter] += 1; });
+    sonuc.sayilar = s;
+    sonuc.toplam_bulgu = sonuc.bulgular.length;
+    const ozet = document.querySelectorAll("#ozet b");
+    [sonuc.toplam_bulgu, s.ARGO, s.YAZIM, s.NOKTALAMA].forEach((x, i) => { if (ozet[i]) ozet[i].textContent = x; });
+    filtreleriCiz();
+    if (typeof yogunlukCiz === "function") yogunlukCiz();
+  }
+
+  async function hataDegil(b, kart, dugme) {
+    dugme.disabled = true;
+    try {
+      const { kelime } = await postJson("/izin", { kelime: b.kelime });
+      const ayni = (x) => x.kriter === "YAZIM" && x.kelime.toLocaleLowerCase("tr") === b.kelime.toLocaleLowerCase("tr");
+      const kaldirilan = sonuc.bulgular.filter(ayni);
+      sonuc.bulgular = sonuc.bulgular.filter((x) => !ayni(x));
+      kart.classList.add("siliniyor");
+      await bekleMs(280);
+      sayilariYenile();
+      listeyiCiz();
+      toast("“" + kelime + "” izinli kelimelere eklendi. Bir daha hata sayılmayacak.", "Geri al", async () => {
+        await postJson("/izin/sil", { kelime });
+        sonuc.bulgular = sonuc.bulgular.concat(kaldirilan);
+        sayilariYenile();
+        listeyiCiz();
+        toast("“" + kelime + "” yeniden hata olarak sayılacak.");
+      });
+    } catch (e) {
+      dugme.disabled = false;
+      toast(e.message);
+    }
+  }
+
+  let toastSayaci = null;
+  function toast(metin, dugmeYazisi, islem) {
+    const kutu = $("#bildirim-kutu");
+    kutu.replaceChildren();
+    const t = el("div", "toast");
+    t.append(el("span", null, metin));
+    if (dugmeYazisi) {
+      const d = el("button", "toast-btn", dugmeYazisi);
+      d.type = "button";
+      d.addEventListener("click", () => { t.remove(); islem(); });
+      t.append(d);
+    }
+    kutu.append(t);
+    clearTimeout(toastSayaci);
+    toastSayaci = setTimeout(() => { t.classList.add("gidiyor"); setTimeout(() => t.remove(), 300); }, 6000);
+  }
+
+  // ---------------- Sayfalara göre hata dağılımı ----------------
+  function yogunlukCiz() {
+    const kutu = $("#yogunluk"), cizim = $("#yog-cizim");
+    const toplam = sonuc.toplam_sayfa || Math.max(0, ...sonuc.bulgular.map((b) => Math.max(...bulguSayfalari(b))));
+    const ilkSayfa = sonuc.aralik ? sonuc.aralik[0] : 1;
+    const sonSayfa = sonuc.aralik ? Math.min(sonuc.aralik[1], toplam) : toplam;
+    kutu.classList.toggle("gizli", !sonuc.bulgular.length || sonSayfa - ilkSayfa < 1);
+    if (kutu.classList.contains("gizli")) return;
+    const sayac = new Array(sonSayfa + 1).fill(0);
+    sonuc.bulgular.forEach((b) => [...new Set(bulguSayfalari(b))].forEach((s) => { if (s >= 1 && s <= sonSayfa) sayac[s] += 1; }));
+    const adet = sonSayfa - ilkSayfa + 1;
+    const sutun = Math.min(adet, 80), genislik = Math.ceil(adet / sutun);   // çok sayfalı kitapta sayfalar gruplanır
+    const gruplar = [];
+    for (let ilk = ilkSayfa; ilk <= sonSayfa; ilk += genislik) {
+      const son = Math.min(sonSayfa, ilk + genislik - 1);
+      gruplar.push({ ilk, son, hata: sayac.slice(ilk, son + 1).reduce((a, x) => a + x, 0) });
+    }
+    const enCok = Math.max(1, ...gruplar.map((g) => g.hata));
+    const zirve = gruplar.reduce((a, g) => (g.hata > a.hata ? g : a), gruplar[0]);
+    cizim.replaceChildren();
+    gruplar.forEach((g, i) => {
+      const ad = g.ilk === g.son ? "Sayfa " + g.ilk : "Sayfa " + g.ilk + "–" + g.son;
+      const d = el("button", "yog-cubuk" + (g.hata ? "" : " bos"));
+      d.type = "button";
+      d.setAttribute("role", "listitem");
+      d.setAttribute("aria-label", ad + ": " + g.hata + " hata");
+      d.dataset.ipucu = ad + " · " + g.hata + " hata";
+      const dolu = el("span");
+      dolu.style.height = "0%";
+      dolu.style.transitionDelay = Math.min(i, 60) * 8 + "ms";
+      d.append(dolu);
+      if (g.hata) d.addEventListener("click", () => sayfaSuz(g.ilk, g.son, ad));
+      else d.disabled = true;
+      cizim.append(d);
+      requestAnimationFrame(() => requestAnimationFrame(() => { dolu.style.height = Math.max(4, g.hata / enCok * 100) + "%"; }));
+    });
+    $("#yog-ilk").textContent = "Sayfa " + ilkSayfa;
+    $("#yog-son").textContent = "Sayfa " + sonSayfa;
+    $("#yog-aciklama").textContent = (genislik > 1 ? "Her çubuk " + genislik + " sayfayı gösterir. " : "")
+      + "Bir çubuğa tıklayınca liste o sayfalara süzülür.";
+    $("#yog-en").textContent = zirve.hata ? "En yoğun: " + (zirve.ilk === zirve.son ? "sayfa " + zirve.ilk : "sayfa " + zirve.ilk + "–" + zirve.son)
+      + " (" + zirve.hata + " hata)" : "";
+  }
+
+  function sayfaSuz(ilk, son, ad) {
+    sayfaAraligi = [ilk, son];
+    gosterilen = SAYFA_BOYUTU;
+    $("#sayfa-suzgec-yazi").textContent = ad + " gösteriliyor";
+    $("#sayfa-suzgec").classList.remove("gizli");
+    listeyiCiz();
+    $(".liste-kart").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // ---------------- Denetim geçmişi ----------------
+  async function gecmisCiz() {
+    let liste = [];
+    try { liste = await fetch("/gecmis").then((r) => r.json()); } catch (_) { /* site kapalı */ }
+    const kutu = $("#gecmis-liste");
+    kutu.replaceChildren();
+    $("#gecmis").classList.toggle("gizli", !liste.length);
+    liste.slice(0, 8).forEach((k) => {
+      const li = el("li", "gecmis-oge");
+      const sol = el("div", "gecmis-sol");
+      sol.append(el("strong", null, k.dosya), el("small", null, k.tarih + " · " + k.tur + " · " + k.sayfa + " sayfa · " + k.bulgu + " bulgu"
+        + (k.aralik ? " · sayfa " + k.aralik[0] + "–" + k.aralik[1] : "")));
+      const puan = el("span", "gecmis-puan " + k.seviye);
+      puan.append(el("b", null, String(k.puan)), el("span", null, k.seviye_adi));
+      li.append(sol, puan);
+      kutu.append(li);
+    });
   }
 
   // ---------------- Değerlendirme ----------------
@@ -491,6 +640,11 @@
   $("#metin-girdi").addEventListener("input", dugmeDurumu);
   $("#ornek-btn").addEventListener("click", () => { $("#metin-girdi").value = ORNEK_METIN; dugmeDurumu(); });
   $("#denetle-btn").addEventListener("click", denetle);
+  $("#sayfa-suzgec-kaldir").addEventListener("click", () => {
+    sayfaAraligi = null;
+    $("#sayfa-suzgec").classList.add("gizli");
+    listeyiCiz();
+  });
   $("#ara").addEventListener("input", (e) => { arama = e.target.value; gosterilen = SAYFA_BOYUTU; listeyiCiz(); });
   $("#sirala").addEventListener("change", (e) => { siralama = e.target.value; listeyiCiz(); });
   $("#daha-btn").addEventListener("click", () => { gosterilen += SAYFA_BOYUTU; listeyiCiz(true); });
@@ -506,6 +660,42 @@
     dosyaSec(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
+  $("#gecmis-temizle").addEventListener("click", async () => {
+    await postJson("/gecmis/temizle", {});
+    gecmisCiz();
+  });
+  gecmisCiz();
+
+  // /?ornek=1 : örnek hatalı metin hazır seçeneklerle denetlenir (tanıtım için)
+  if (new URLSearchParams(location.search).get("ornek") === "1") {
+    document.querySelector('input[name="tur"][value="sozel"]').checked = true;
+    sekmeSec(false);
+    $("#metin-girdi").value = ORNEK_METIN;
+    $("#tdk-sec").checked = false;
+    dugmeDurumu();
+    history.replaceState(null, "", "/");
+    setTimeout(denetle, 400);
+  }
+
+  // Karanlık / aydınlık tema: seçim bu tarayıcıda hatırlanır
+  const temaDugme = $("#tema-btn");
+  function temaUygula(tema) {
+    if (tema) document.documentElement.dataset.tema = tema; else delete document.documentElement.dataset.tema;
+    const koyu = tema ? tema === "koyu" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    temaDugme.setAttribute("aria-pressed", String(koyu));
+    temaDugme.title = koyu ? "Aydınlık temaya geç" : "Karanlık temaya geç";
+  }
+  let kayitliTema = null;
+  try { kayitliTema = localStorage.getItem("tema"); } catch (_) { /* tarayıcı izin vermiyor */ }
+  temaUygula(kayitliTema);
+  temaDugme.addEventListener("click", () => {
+    const yeni = temaDugme.getAttribute("aria-pressed") === "true" ? "acik" : "koyu";
+    document.documentElement.classList.add("tema-gecis");
+    temaUygula(yeni);
+    try { localStorage.setItem("tema", yeni); } catch (_) { /* kaydedilemedi */ }
+    setTimeout(() => document.documentElement.classList.remove("tema-gecis"), 400);
+  });
+
   const ust = $("#ust");
   window.addEventListener("scroll", () => ust.classList.toggle("kaydi", window.scrollY > 8), { passive: true });
   dugmeDurumu();

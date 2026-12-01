@@ -32,12 +32,37 @@ def yazim_onerileri(kucuk, sozluk, tdk) -> list[str]:
     # İki noktalı/çengelli harfin yeri karışmışsa (keşistir -> kesiştir) doğrusu en başa konur. Hunspell bu durumda
     # tek harfi değiştirip anlamsız ama sözlükte olan bir kelime önerebilir (keşiştir).
     yer_degisen = [c for c in harf_yeri_karisanlar(kucuk) if sozluk.dogru_yazilmis_mi(c)]
+    # Eksik tek harf (birok -> birçok, zamalarında -> zamanlarında). Sözlük bunları her zaman önermiyor.
+    yer_degisen += [c for c in eksik_harfli_adaylar(kucuk) if sozluk.dogru_yazilmis_mi(c)][:2]
+    # Soru eki bitişik yazılmış: gelecekmisin -> gelecek misin, doğrumu -> doğru mu
+    soru = re.fullmatch(r"(.{2,}?)(m[ıiuü](?:yım|yim|yum|yüm|sın|sin|sun|sün|yız|yiz|yuz|yüz|sınız|siniz|sunuz|sünüz|dır|dir|dur|dür)?)", kucuk)
+    if soru and sozluk.dogru_yazilmis_mi(soru.group(1)):
+        yer_degisen.insert(0, soru.group(1) + " " + soru.group(2))
     adaylar = list(dict.fromkeys(yer_degisen + adaylar))
     if canli:
         cevaplar = [canli(tdk_adaylari(c, sozluk)[0]) for c in adaylar]
         if all(c is not None for c in cevaplar):
             adaylar = [c for c, r in zip(adaylar, cevaplar) if r["var"]]
+    # En olası düzeltme öne alınır: eksik harfi tamamlayan (öğrencilr -> öğrenciler) ya da harf takası yapan öneri,
+    # harf silen öneriden (öğrencilr -> öğrencil) daha olasıdır.
+    adaylar.sort(key=lambda c: benzerlik_derecesi(kucuk, c))
     return list(dict.fromkeys(oneriler + adaylar[:3]))
+
+
+def benzerlik_derecesi(kelime: str, oneri: str) -> int:
+    """Küçük sayı, daha olası düzeltme: 0 eksik harf ya da harf takası, 1 karışan harf, 2 fazla harf, 3 diğer."""
+    a, b = tr_kucuk(kelime), tr_kucuk(oneri)
+    if len(b) == len(a) + 1 and any(b[:i] + b[i + 1:] == a for i in range(len(b))):
+        return 0
+    if len(a) == len(b):
+        farklar = [i for i in range(len(a)) if a[i] != b[i]]
+        if len(farklar) == 2 and a[farklar[0]] == b[farklar[1]] and a[farklar[1]] == b[farklar[0]]:
+            return 0
+        if len(farklar) == 1 and any(a[farklar[0]] in k and b[farklar[0]] in k for k in KARISAN_HARFLER):
+            return 1
+    if len(a) == len(b) + 1 and any(a[:i] + a[i + 1:] == b for i in range(len(a))):
+        return 2
+    return 3
 
 
 TR_HARFLER = "abcçdefgğhıijklmnoöprsştuüvyz"
@@ -47,7 +72,23 @@ UNLULER, UNSUZLER = "aeıioöuü", "bcçdfghjklmnprsştvyz"
 YAYGIN_EKLER = frozenset("""a e ya ye ı i u ü yı yi yu yü ın in un ün nın nin nun nün da de ta te dan den tan ten
     la le yla yle lar ler dır dir dur dür tır tir tur tür ki daki deki taki teki dı di du dü ydı ydi ydu ydü""".split())
 # Türkçede yazarken sık karıştırılan harfler: noktasız/şapkasız yazım ve sert-yumuşak ünsüzler (kitablar, guzel)
+TURKCE_KARAKTER_CIFTLERI = [set(c) for c in ("ıi", "oö", "uü", "sş", "cç", "gğ")]
 KARISAN_HARFLER = [set(c) for c in ("ıi", "oö", "uü", "sş", "cç", "gğk", "bp", "dt", "aâ", "iî", "uû")]
+
+
+TURKCE_KARSILIK = {"o": "ö", "u": "ü", "s": "ş", "c": "ç", "g": "ğ", "i": "ı", "ı": "i"}
+
+
+def turkce_karakterli(kelime: str) -> list[str]:
+    """Tek bir harfi Türkçe karşılığıyla değiştirilmiş biçimler: onemli -> önemli, sehir -> şehir."""
+    return [kelime[:i] + TURKCE_KARSILIK[h] + kelime[i + 1:] for i, h in enumerate(kelime) if h in TURKCE_KARSILIK]
+
+
+def eksik_harfli_adaylar(kelime: str) -> list[str]:
+    """Kelimenin içine tek bir harf eklenerek elde edilen biçimler (baş harf hariç)."""
+    if not 4 <= len(kelime) <= 20:
+        return []
+    return list(dict.fromkeys(kelime[:i] + h + kelime[i:] for i in range(1, len(kelime) + 1) for h in TR_HARFLER))
 
 
 def harf_yeri_karisanlar(kelime: str) -> list[str]:
@@ -76,8 +117,14 @@ def yazim_hatasina_benzer(kelime: str, oneri: str) -> bool:
         if farklar[1] == farklar[0] + 1 and farklar[0] > 0:
             return True                                                    # yan yana iki harfin yeri değişmiş
         return any(a[farklar[0]] in k and a[farklar[1]] in k for k in KARISAN_HARFLER)   # keşistir / kesiştir
-    return (len(farklar) == 1 and farklar[0] > 0
-            and any(a[farklar[0]] in k and b[farklar[0]] in k for k in KARISAN_HARFLER))
+    if len(farklar) != 1:
+        return False
+    i = farklar[0]
+    if i == 0:
+        # İlk harf: yalnızca küçük harfle başlayan kelimede Türkçe karakter unutulmuşsa (sehirlerin, onemli).
+        # Büyük harfle başlayan kelimede ilk harfi farklı olan ad özel isimdir (Köçürme / Göçürme).
+        return kelime[:1].islower() and any(a[0] in k and b[0] in k for k in TURKCE_KARAKTER_CIFTLERI)
+    return any(a[i] in k and b[i] in k for k in KARISAN_HARFLER)
 
 
 def degisken_mi(tarama, m, kucuk, sozluk) -> bool:
@@ -226,12 +273,13 @@ def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=
         if not buyuk_baslar and not tamami_buyuk and not sozluk.gecerli_mi(kucuk) and tr_buyuk_ilk(kucuk) in belge_ozel:
             continue                                                              # cache: metinde Cache olarak da geçiyor
 
-        # Baş harfi kopmuş kelime parçası: "erçek" (süslü büyük G ayrı yazılmış), "rütebilmeniz". Başına tek bir harf
-        # eklenince doğru bir kelime oluyorsa kelime PDF'te bölünmüştür; hata sayılmaz.
-        if (not buyuk_baslar and not tamami_buyuk and len(kucuk) >= 3
+        # Baş harfi kopmuş kelime parçası: "erçek" (süslü büyük G ayrı yazılmış), "şullarına" (ko-şullarına). Yalnızca
+        # PDF'te olur: başına bir iki harf eklenince doğru bir kelime oluyorsa kelime satır ya da sütunda bölünmüştür.
+        if (pdf and not buyuk_baslar and not tamami_buyuk and len(kucuk) >= 3
                 and not sozluk.dogru_yazilmis_mi(kucuk)
-                and (any(sozluk.gecerli_mi(h + kucuk) for h in TR_HARFLER)
-                     or any(sozluk.gecerli_mi(u + s + kucuk) for u in UNSUZLER for s in UNLULER))):
+                and not any(sozluk.dogru_yazilmis_mi(t) for t in turkce_karakterli(kucuk))   # onemli -> önemli
+                and (any(sozluk.dogru_yazilmis_mi(h + kucuk) for h in TR_HARFLER)
+                     or any(sozluk.dogru_yazilmis_mi(u + s + kucuk) for u in UNSUZLER for s in UNLULER))):
             continue                                                  # lenek (ge-lenek), şullar (ko-şullar)
 
         # ahmet, ankarada: özel isim küçük harfle yazılmış (kitablarını gibi yazım hatası da olabilir)

@@ -8,11 +8,13 @@ En büyük PDF boyutu 500 MB'dır. Değiştirmek için (PowerShell):  $env:DENET
 """
 
 import atexit
+import json
 import os
 import re
 import shutil
 import tempfile
 import threading
+import time
 import traceback
 import uuid
 from collections import OrderedDict
@@ -23,6 +25,7 @@ import pymupdf
 from flask import Flask, abort, jsonify, render_template, request, send_file
 
 from denetim import Denetleyici, csv_yaz, degerlendir, html_yaz
+from denetim.rapor import pdf_yaz
 from denetim.pdf import KITAP_TURLERI
 
 MAX_PDF_MB = int(os.environ.get("DENETLEYICI_MAX_MB", "500"))
@@ -43,6 +46,8 @@ KILIT = threading.Lock()                                   # aynı anda tek dene
 GECICI = Path(tempfile.mkdtemp(prefix="denetleyici_"))
 atexit.register(shutil.rmtree, GECICI, ignore_errors=True)  # site kapanınca yüklenen PDF'ler ve raporlar silinir
 ISLER: "OrderedDict[str, dict]" = OrderedDict()
+GECMIS = Path(__file__).resolve().parent / "veri" / "gecmis.json"   # son denetimlerin özeti (bu bilgisayarda)
+GECMIS_KILIDI = threading.Lock()
 PDFLER: dict = {}                # iş numarası -> denetlenen PDF (sayfa görüntüleyici için saklanır)
 
 
@@ -70,6 +75,12 @@ def sonucu_hazirla(is_id: str, sonuc) -> dict:
     """Raporları diske yazar, siteye gönderilecek özeti hazırlar."""
     csv_yaz(sonuc.bulgular, GECICI / f"{is_id}.csv")
     html_yaz(sonuc, GECICI / f"{is_id}.html")
+    try:
+        pdf_yaz(sonuc, GECICI / f"{is_id}.pdf", time.strftime("%d.%m.%Y"))
+        pdf_rapor = True
+    except Exception:                                     # yazı tipi yoksa PDF rapor sunulmaz, site çalışmaya devam eder
+        traceback.print_exc()
+        pdf_rapor = False
     return {
         "dosya": sonuc.dosya_adi,
         "sayfa_sayisi": sonuc.sayfa_sayisi,
@@ -83,13 +94,15 @@ def sonucu_hazirla(is_id: str, sonuc) -> dict:
         "okunamayan_sayfalar": sonuc.okunamayan_sayfalar,
         "etkinlik_sayfalari": sonuc.etkinlik_sayfalari,
         "degerlendirme": degerlendir(sonuc),
+        "pdf_rapor": pdf_rapor,
         "kitap_turu": KITAP_TURLERI[sonuc.kitap_turu],
+        "aralik": sonuc.aralik,
         "bulgular": [asdict(b) for b in sonuc.bulgular[:MAX_GOSTERILEN_BULGU]],
     }
 
 
 def calistir(is_id: str, tdk_kullan: bool, pdf_yolu: Path = None, metin: str = None, dosya_adi: str = "",
-             etkinlik_atla: bool = True, kitap_turu: str = "sozel"):
+             etkinlik_atla: bool = True, kitap_turu: str = "sozel", aralik=None):
     """Denetimi arka planda çalıştırır; site ilerlemeyi /durum adresinden izler."""
     def ilerleme(asama, yuzde):
         ISLER[is_id].update(asama=asama, yuzde=yuzde)
@@ -99,13 +112,19 @@ def calistir(is_id: str, tdk_kullan: bool, pdf_yolu: Path = None, metin: str = N
             ISLER[is_id].update(durum="calisiyor", asama="Başlıyor…", yuzde=1)
             if pdf_yolu:
                 toplam_sayfa = pdf_kontrol(pdf_yolu)
-                sonuc = DENETLEYICI.pdf_denetle(pdf_yolu, dosya_adi, tdk_kullan, ilerleme, etkinlik_atla, kitap_turu)
+                if aralik and aralik[0] > toplam_sayfa:
+                    raise KullaniciHatasi(f"Kitap {toplam_sayfa} sayfa; {aralik[0]}. sayfadan başlanamaz.")
+                sonuc = DENETLEYICI.pdf_denetle(pdf_yolu, dosya_adi, tdk_kullan, ilerleme, etkinlik_atla, kitap_turu, aralik)
                 if not sonuc.paragraf_sayisi:
                     raise KullaniciHatasi("PDF'te okunabilir metin yok. Taranmış (resim) bir PDF olabilir; "
                                           "bu tür dosyalar için önce OCR yapılması gerekir.")
             else:
                 sonuc = DENETLEYICI.metin_denetle(metin, tdk_kullan, ilerleme, kitap_turu)
             ozet = sonucu_hazirla(is_id, sonuc)
+            try:
+                gecmise_ekle(sonuc, ozet)
+            except OSError:
+                traceback.print_exc()
             if pdf_yolu:
                 PDFLER[is_id] = pdf_yolu                  # bulgunun sayfası sitede gösterilebilsin diye saklanır
                 ozet.update(pdf=True, toplam_sayfa=toplam_sayfa)
@@ -125,7 +144,7 @@ def is_baslat(**kwargs):
     ISLER[is_id] = {"durum": "kuyrukta", "asama": "Sırada bekliyor…", "yuzde": 0, "sonuc": None, "hata": None}
     while len(ISLER) > MAX_SAKLANAN:                       # eski işleri ve raporlarını temizle
         eski, _ = ISLER.popitem(last=False)
-        for uzanti in ("csv", "html"):
+        for uzanti in ("csv", "html", "pdf"):
             (GECICI / f"{eski}.{uzanti}").unlink(missing_ok=True)
         eski_pdf = PDFLER.pop(eski, None)               # eski işlerin PDF'leri silinir
         if eski_pdf:
@@ -143,6 +162,10 @@ def ana_sayfa():
 def denetle_pdf():
     dosya = request.files.get("pdf")
     tur = request.form.get("tur", "")                    # kitap türü seçilmeden PDF kabul edilmez
+    try:
+        aralik = sayfa_araligi(request.form.get("ilk", ""), request.form.get("son", ""))
+    except ValueError as e:
+        return hata(str(e))
     if tur not in KITAP_TURLERI:
         return hata("Lütfen kitap türünü seçin (sözel ya da sayısal).")
     if not dosya or not dosya.filename:
@@ -152,11 +175,29 @@ def denetle_pdf():
     yol = GECICI / f"{uuid.uuid4().hex}.pdf"               # kullanıcının dosya adı dosya yoluna karışmaz
     dosya.save(yol)
     with open(yol, "rb") as f:
-        if f.read(5) != b"%PDF-":
-            yol.unlink(missing_ok=True)
-            return hata("Bu dosya geçerli bir PDF gibi görünmüyor.")
+        bas = f.read(5)
+    if bas != b"%PDF-":                                    # dosya kapandıktan sonra silinir (Windows açık dosyayı silemez)
+        yol.unlink(missing_ok=True)
+        return hata("Bu dosya geçerli bir PDF gibi görünmüyor.")
     return is_baslat(tdk_kullan=request.form.get("tdk") == "1", pdf_yolu=yol, dosya_adi=Path(dosya.filename).name,
-                     etkinlik_atla=request.form.get("etkinlik") != "0", kitap_turu=tur)
+                     etkinlik_atla=request.form.get("etkinlik") != "0", kitap_turu=tur, aralik=aralik)
+
+
+@app.post("/izin")
+def izin_ekle():
+    """Sonuçlardaki "Bu hata değil" düğmesi: kelime izinli kelimelere eklenir."""
+    kelime = str((request.get_json(silent=True) or {}).get("kelime", ""))
+    try:
+        return jsonify({"kelime": DENETLEYICI.izinli_ekle(kelime)})
+    except ValueError as e:
+        return hata(str(e))
+
+
+@app.post("/izin/sil")
+def izin_sil():
+    """"Geri al": kelime izinli kelimelerden çıkarılır."""
+    kelime = str((request.get_json(silent=True) or {}).get("kelime", ""))
+    return jsonify({"kelime": DENETLEYICI.izinli_sil(kelime)})
 
 
 @app.post("/denetle/metin")
@@ -183,9 +224,51 @@ def durum(is_id):
 @app.get("/indir/<is_id>/<tur>")
 def indir(is_id, tur):
     yol = GECICI / f"{is_id}.{tur}"
-    if not ID_BICIMI.match(is_id) or tur not in ("csv", "html") or not yol.exists():
+    if not ID_BICIMI.match(is_id) or tur not in ("csv", "html", "pdf") or not yol.exists():
         abort(404)
     return send_file(yol, as_attachment=True, download_name=f"denetim_raporu.{tur}")
+
+
+def sayfa_araligi(ilk: str, son: str):
+    """Formdaki sayfa aralığı. İkisi de boşsa kitabın tamamı denetlenir."""
+    ilk, son = ilk.strip(), son.strip()
+    if not ilk and not son:
+        return None
+    if not (ilk or "1").isdigit() or not (son or "99999").isdigit():
+        raise ValueError("Sayfa aralığına yalnızca sayı yazın.")
+    a, b = int(ilk or 1), int(son or 99999)
+    if a < 1 or b < a:
+        raise ValueError("Sayfa aralığı geçersiz: başlangıç sayfası bitiş sayfasından büyük olamaz.")
+    return a, b
+
+
+def gecmis_oku() -> list:
+    try:
+        return json.loads(GECMIS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def gecmise_ekle(sonuc, ozet: dict):
+    """Biten denetimin özeti geçmişe yazılır (en yeni başta, en çok 30 kayıt)."""
+    d = ozet["degerlendirme"]
+    kayit = {"tarih": time.strftime("%d.%m.%Y %H:%M"), "dosya": sonuc.dosya_adi, "tur": ozet["kitap_turu"],
+             "sayfa": sonuc.sayfa_sayisi, "bulgu": len(sonuc.bulgular), "puan": d["puan"], "seviye": d["seviye"],
+             "seviye_adi": d["seviye_adi"], "binde": d["binde"], "aralik": sonuc.aralik}
+    with GECMIS_KILIDI:
+        GECMIS.write_text(json.dumps([kayit] + gecmis_oku()[:29], ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+@app.get("/gecmis")
+def gecmis():
+    return jsonify(gecmis_oku())
+
+
+@app.post("/gecmis/temizle")
+def gecmis_temizle():
+    with GECMIS_KILIDI:
+        GECMIS.unlink(missing_ok=True)
+    return jsonify([])
 
 
 def isin_pdfi(is_id) -> Path:
@@ -237,6 +320,8 @@ def cok_buyuk(_):
 
 
 if __name__ == "__main__":
-    print("\nSite hazır → http://127.0.0.1:5000   (kapatmak için bu pencereyi kapatın)\n")
     # 127.0.0.1: site yalnızca bu bilgisayardan açılır, ağdaki başkaları erişemez.
-    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)
+    # Bir sunucuda yayınlarken DENETLEYICI_HOST=0.0.0.0 ve PORT verilir (README: İnternette yayınlama).
+    host, port = os.environ.get("DENETLEYICI_HOST", "127.0.0.1"), int(os.environ.get("PORT", "5000"))
+    print(f"\nSite hazır → http://{host}:{port}   (kapatmak için bu pencereyi kapatın)\n")
+    app.run(host=host, port=port, debug=False, threaded=True)

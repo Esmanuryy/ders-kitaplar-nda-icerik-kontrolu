@@ -296,25 +296,29 @@ def paragraflari_birlestir(parcalar):
     yield from map(tuple, bekleyen)
 
 
-def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False):
+def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False, aralik=None):
     """PDF'teki her metin parçasını (sayfa_no, metin) olarak verir. etkinlik_atla açıksa etkinlik bölümleri alınmaz
-    ve bu sayfaların numaraları atlanan listesine eklenir."""
+    ve bu sayfaların numaraları atlanan listesine eklenir. aralik=(ilk, son): yalnızca bu sayfalar okunur."""
     with pymupdf.open(yol) as belge:
-        toplam = belge.page_count
-        for sayfa_no, sayfa in enumerate(belge, start=1):
+        ilk, son = aralik or (1, belge.page_count)
+        ilk, son = max(1, ilk), min(belge.page_count, son)
+        toplam = max(1, son - ilk + 1)
+        for sayfa_no in range(ilk, son + 1):
+            sayfa = belge[sayfa_no - 1]
             bloklar, etkinlik_var = sayfa_bloklari(sayfa, etkinlik_atla, sayisal)
             if etkinlik_var and atlanan is not None:
                 atlanan.append(sayfa_no)
             for blok in bloklar:
                 for metin in blok_parcala(blok):
                     yield sayfa_no, metin
-            if ilerleme and (sayfa_no % 5 == 0 or sayfa_no == toplam):
-                ilerleme(sayfa_no, toplam)
+            okunan = sayfa_no - ilk + 1
+            if ilerleme and (okunan % 5 == 0 or okunan == toplam):
+                ilerleme(okunan, toplam)
 
 
-def pdf_paragraflari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False):
+def pdf_paragraflari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False, aralik=None):
     """PDF'teki paragrafları (sayfa_no, paragraf_no, metin) olarak verir."""
-    return paragraflari_birlestir(pdf_parcalari(yol, ilerleme, etkinlik_atla, atlanan, sayisal))
+    return paragraflari_birlestir(pdf_parcalari(yol, ilerleme, etkinlik_atla, atlanan, sayisal, aralik))
 
 
 def metin_paragraflari(metin: str) -> list:

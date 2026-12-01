@@ -225,6 +225,52 @@ class Degerlendirme(unittest.TestCase):
         self.assertEqual(argo["seviye"], "orta")       # argo varsa en fazla "Orta"
 
 
+class YeniOzellikler(unittest.TestCase):
+    def test_bu_hata_degil_listeye_ekler_ve_geri_alir(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as klasor:
+            veri = Path(klasor) / "veri"
+            shutil.copytree(Path(__file__).resolve().parent.parent / "veri", veri)
+            (veri / "gecmis.json").unlink(missing_ok=True)
+            d = Denetleyici(veri)
+            metin = "Bu kitapta guzel resimler var."
+            self.assertIn("guzel", [b.kelime for b in d.paragraf_denetle(1, 1, metin)])
+            self.assertEqual(d.izinli_ekle("guzel"), "guzel")
+            self.assertEqual([b.kelime for b in d.paragraf_denetle(1, 1, metin)], [])
+            d.izinli_sil("guzel")
+            self.assertIn("guzel", [b.kelime for b in d.paragraf_denetle(1, 1, metin)])
+
+    def test_sayfa_araligi_ve_pdf_rapor(self):
+        from denetim.rapor import pdf_yaz
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "kitap.pdf"
+            belge = pymupdf.open()
+            for satir in ["Birinci sayfada guzel bir hata var.", "İkinci sayfada herkez okula gitti.",
+                          "Üçüncü sayfada yanlız bir çocuk vardı."]:
+                sayfa = belge.new_page()
+                sayfa.insert_font(fontname="tr", fontfile="C:/Windows/Fonts/arial.ttf")
+                sayfa.insert_text((50, 60), satir, fontname="tr", fontsize=11)
+            belge.save(yol)
+            belge.close()
+            sonuc = D.pdf_denetle(yol, tdk_kullan=False, aralik=(2, 3))
+            self.assertEqual(sorted(b.sayfa for b in sonuc.bulgular), [2, 3])
+            rapor = Path(klasor) / "rapor.pdf"
+            pdf_yaz(sonuc, rapor, "01.01.2026")
+            with pymupdf.open(rapor) as r:
+                yazi = r[0].get_text().replace(chr(160), " ")
+            self.assertIn("DENETİM RAPORU", yazi)
+            self.assertIn("herkez", yazi)
+
+    def test_ikileme_ve_kelime_tekrari(self):
+        for metin in ["Bol bol kitap oku, yavaş yavaş ilerle.", "Koşa koşa geldi, durup durup sarıldı."]:
+            self.assertEqual([b.kelime for b in denetle(metin)], [])
+        self.assertIn("geliştirir geliştirir", [b.kelime for b in denetle("Okumak insanı geliştirir geliştirir.")])
+
+    def test_harf_yeri_karisan_kelimeye_dogru_oneri(self):
+        bulgu = [b for b in denetle("A = Keşistir(f, x) olur.") if b.kelime == "Keşistir"][0]
+        self.assertTrue(bulgu.oneri.startswith("Kesiştir"))
+
+
 class Birlestirme(unittest.TestCase):
     def test_ayni_kelime_tek_bulgu(self):
         b = [Bulgu(s, 1, "YAZIM", "guzel", "a", "güzel", "") for s in (3, 3, 7)]

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ders Kitabı Denetleyici</title>
 <meta name="description" content="Ders kitaplarındaki argo ifadeleri, yazım ve noktalama hatalarını sayfa numarasıyla bulur.">
+<script>try { var t = localStorage.getItem("tema"); if (t) document.documentElement.dataset.tema = t; } catch (e) {}</script>
 <link rel="stylesheet" href="{{ url_for('static', filename='stil.css', v=surum) }}">
 </head>
 <body>
@@ -20,7 +21,13 @@
         <small>İçerik ve tutarlılık denetimi</small>
       </span>
     </a>
-    <button type="button" class="btn ikincil gizli" id="yeni-btn">Yeni denetim</button>
+    <div class="ust-sag">
+      <button type="button" class="btn ikincil gizli" id="yeni-btn">Yeni denetim</button>
+      <button type="button" class="tema-btn" id="tema-btn" aria-pressed="false" aria-label="Karanlık tema">
+        <svg class="ay" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3Z"/></svg>
+        <svg class="gunes" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0-5 1 3h-2l1-3Zm0 20-1-3h2l-1 3ZM2 12l3-1v2l-3-1Zm20 0-3 1v-2l3 1ZM4.9 4.9l2.8 1.4-1.4 1.4-1.4-2.8Zm14.2 14.2-2.8-1.4 1.4-1.4 1.4 2.8Zm0-14.2-1.4 2.8-1.4-1.4 2.8-1.4ZM4.9 19.1l1.4-2.8 1.4 1.4-2.8 1.4Z"/></svg>
+      </button>
+    </div>
   </div>
 </header>
 
@@ -96,6 +103,14 @@
             <span class="anahtar-kutu" aria-hidden="true"></span>
             <span><strong>Etkinlik ve çalışmaları atla</strong><small>Bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır.</small></span>
           </label>
+          <div class="aralik" id="aralik-secenek">
+            <span class="aralik-baslik"><strong>Sayfa aralığı</strong><small>İsteğe bağlı. Boş bırakılırsa kitabın tamamı denetlenir.</small></span>
+            <div class="aralik-girdi">
+              <input type="number" id="ilk-sayfa" min="1" inputmode="numeric" placeholder="İlk" aria-label="İlk sayfa">
+              <span aria-hidden="true">–</span>
+              <input type="number" id="son-sayfa" min="1" inputmode="numeric" placeholder="Son" aria-label="Son sayfa">
+            </div>
+          </div>
         </div>
       </div>
 
@@ -111,7 +126,15 @@
       <li><span class="isaret argo"></span>Argo ve uygunsuz ifadeler</li>
       <li><span class="isaret yazim"></span>Yazım, büyük-küçük harf ve kesme işareti</li>
       <li><span class="isaret nokt"></span>Noktalama</li>
+      <li class="ornek-dene"><a href="/?ornek=1">Örnek bir denetimi deneyin →</a></li>
     </ul>
+    <section class="gecmis gizli belir" id="gecmis" style="--gecikme: .2s" aria-labelledby="gecmis-baslik">
+      <div class="gecmis-ust">
+        <h2 id="gecmis-baslik">Son denetimler</h2>
+        <button type="button" class="baglanti" id="gecmis-temizle">Geçmişi temizle</button>
+      </div>
+      <ul class="gecmis-liste" id="gecmis-liste"></ul>
+    </section>
   </section>
 
   <!-- ============ Sonuçlar ============ -->
@@ -123,7 +146,10 @@
         <ul class="meta" id="sonuc-meta"></ul>
       </div>
       <div class="indir">
-        <a class="btn ikincil" id="indir-html" href="#">Raporu indir</a>
+        <a class="btn ikincil" id="indir-pdf" href="#">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 3v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4L11 13.2V3h1ZM5 19h14v2H5v-2Z"/></svg>
+          PDF rapor</a>
+        <a class="btn ikincil" id="indir-html" href="#">HTML rapor</a>
         <a class="btn ikincil" id="indir-csv" href="#">Excel (CSV)</a>
         <button class="btn ikincil" id="yazdir-btn" type="button">Yazdır</button>
       </div>
@@ -153,6 +179,17 @@
         <p class="not" id="deg-not"></p>
       </div>
     </section>
+    <section class="kart yogunluk gizli" id="yogunluk" aria-labelledby="yog-baslik">
+      <div class="yog-ust">
+        <div>
+          <h3 id="yog-baslik">Sayfalara göre hata dağılımı</h3>
+          <p class="not" id="yog-aciklama"></p>
+        </div>
+        <p class="yog-en" id="yog-en"></p>
+      </div>
+      <div class="yog-cizim" id="yog-cizim" role="list"></div>
+      <div class="yog-eksen"><span id="yog-ilk">Sayfa 1</span><span id="yog-son"></span></div>
+    </section>
     <div id="bildirimler"></div>
 
     <details class="kart katlanir gizli" id="ozel-kutu">
@@ -171,6 +208,10 @@
             <option value="tur">Hata türüne göre</option>
           </select>
         </div>
+      </div>
+      <div class="sayfa-suzgec gizli" id="sayfa-suzgec">
+        <span id="sayfa-suzgec-yazi"></span>
+        <button type="button" class="baglanti" id="sayfa-suzgec-kaldir">Tüm sayfaları göster</button>
       </div>
       <div class="liste" id="liste"></div>
       <div class="daha gizli" id="daha"><button class="btn ikincil" id="daha-btn" type="button">Daha fazla göster</button></div>
@@ -219,6 +260,8 @@
     </div>
   </div>
 </div>
+
+<div class="bildirim-kutu" id="bildirim-kutu" role="status" aria-live="polite"></div>
 
 <script src="{{ url_for('static', filename='uygulama.js', v=surum) }}"></script>
 </body>

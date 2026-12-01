@@ -4,3 +4,4 @@ requests
 flask
 spylls
 setuptools<81
+gunicorn; platform_system != "Windows"

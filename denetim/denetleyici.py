@@ -7,9 +7,10 @@ Denetimin tamamını yöneten sınıf. Web sitesi (app.py) ve komut satırı (de
 """
 
 import re
+import threading
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .buyuk_kucuk import harf_hatalari_bul
@@ -25,6 +26,7 @@ from .tdk import TDK, OnbellektenTDK, tdk_guvenilir_mi, toplu_sorgula
 PROJE = Path(__file__).resolve().parent.parent
 VERI = PROJE / "veri"
 
+IZINLI_BOLUM = "# --- Sitede \"Bu hata değil\" ile eklenenler ---"
 # Kelimelerinin bu kadarı hiçbir sözlükte yoksa paragrafın metni PDF'ten bozuk çıkmış (ya da Türkçe değil) sayılır.
 OKUNAMAZ_ORANI = 0.25
 # Sayısal kitaplarda formül sayılan yazılar: işlem işaretleri, 2x, f(x), x = 3, a² gibi ifadeler.
@@ -52,6 +54,7 @@ class Sonuc:
     sure: float = 0.0
     kitap_turu: str = "sozel"    # sozel / sayisal
     kelime_sayisi: int = 0       # denetlenen kelime sayısı (hata oranı için)
+    aralik: tuple = None         # yalnızca bir sayfa aralığı denetlendiyse (ilk, son)
 
     def sayilar(self) -> dict:
         s = {"ARGO": 0, "YAZIM": 0, "NOKTALAMA": 0}
@@ -70,6 +73,43 @@ class Denetleyici:
             ozel_isimler=frozenset(liste_oku(veri_klasoru / "ozel_isimler.txt")),
             izinli_kokler=tuple(liste_oku(veri_klasoru / "izinli_kelimeler.txt")),
         )
+        self._izin_kilidi = threading.Lock()
+
+    # ------------------------------------------------------------------
+    @staticmethod
+    def izin_kelimesi(kelime: str) -> str:
+        """Listeye yazılacak biçim: küçük harf, kesmeden sonraki ek atılmış (Kesiştir'de -> kesiştir)."""
+        k = tr_kucuk(kelime_govdesi(kelime.strip()))
+        return k if re.fullmatch(rf"[{HARFLER}]{{2,40}}", k) else ""
+
+    def izinli_ekle(self, kelime: str) -> str:
+        """Kelimeyi veri/izinli_kelimeler.txt dosyasına ekler; bir daha yazım hatası sayılmaz."""
+        k = self.izin_kelimesi(kelime)
+        if not k:
+            raise ValueError("Bu kelime izinli listeye eklenemez.")
+        with self._izin_kilidi:
+            yol = self.veri_klasoru / "izinli_kelimeler.txt"
+            satirlar = yol.read_text(encoding="utf-8").splitlines() if yol.exists() else []
+            if k not in (s.strip() for s in satirlar):
+                if IZINLI_BOLUM not in satirlar:
+                    satirlar += ["", IZINLI_BOLUM]
+                satirlar.append(k)
+                yol.write_text("\n".join(satirlar) + "\n", encoding="utf-8")
+            self.listeler = replace(self.listeler, izinli_kokler=tuple(liste_oku(yol)))
+        return k
+
+    def izinli_sil(self, kelime: str) -> str:
+        """İzinli listeden siler (yalnızca sitede eklenenler bölümünden; elle yazılanlara dokunulmaz)."""
+        k = self.izin_kelimesi(kelime)
+        with self._izin_kilidi:
+            yol = self.veri_klasoru / "izinli_kelimeler.txt"
+            satirlar = yol.read_text(encoding="utf-8").splitlines()
+            if IZINLI_BOLUM in satirlar:
+                bas = satirlar.index(IZINLI_BOLUM)
+                satirlar = satirlar[:bas + 1] + [s for s in satirlar[bas + 1:] if s.strip() != k]
+                yol.write_text("\n".join(satirlar) + "\n", encoding="utf-8")
+            self.listeler = replace(self.listeler, izinli_kokler=tuple(liste_oku(yol)))
+        return k
 
     # ------------------------------------------------------------------
     def bolunmus_kelimeleri_birlestir(self, metin: str) -> str:
@@ -215,16 +255,17 @@ class Denetleyici:
         return sonuc
 
     def pdf_denetle(self, yol, dosya_adi=None, tdk_kullan=True, ilerleme=None, etkinlik_atla=True,
-                    kitap_turu="sozel") -> Sonuc:
+                    kitap_turu="sozel", aralik=None) -> Sonuc:
         """etkinlik_atla: kitaptaki etkinlik bölümleri (bilerek yanlış yazılmış alıştırmalar) denetlenmez.
         Sayısal kitaplarda örnek çözümler, uygulamalar ve alıştırmalar da atlanır."""
         ilerleme = ilerleme or (lambda asama, yuzde: None)
         atlanan = []
         paragraflar = list(pdf_paragraflari(str(yol), lambda s, t: ilerleme(
             f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(18 * s / t)), etkinlik_atla, atlanan,
-            kitap_turu == "sayisal"))
+            kitap_turu == "sayisal", aralik))
         sonuc = self.denetle(paragraflar, dosya_adi or Path(yol).name, tdk_kullan, ilerleme, kitap_turu)
         sonuc.etkinlik_sayfalari = atlanan
+        sonuc.aralik = aralik
         return sonuc
 
     def metin_denetle(self, metin, tdk_kullan=True, ilerleme=None, kitap_turu="sozel") -> Sonuc:

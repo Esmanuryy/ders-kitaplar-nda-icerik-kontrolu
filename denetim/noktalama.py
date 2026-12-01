@@ -64,7 +64,17 @@ def ikileme_olabilir(kucuk, sozluk) -> bool:
     """bol bol, koşa koşa, meraklı meraklı doğrudur; "okula okula" gibi hâl ekli isim tekrarı değildir."""
     if kucuk in IKILEME_OLMAZ:
         return False
-    return not all(re.search(r":(?:Dat|Loc|Abl|Acc|Gen)\b", c[3]) for c in sozluk.cozumler(kucuk))
+    # İkileme olabilecekler: eksiz kelime (bol bol, yavaş yavaş, ev ev) ve -a/-e ile kurulan zarf (koşa koşa,
+    # güle güle). Çekimli fiil, hâl ya da iyelik ekli isim, çoğul (geliştirir, okula, kitapların) tekrar edilmişse
+    # yanlışlıkla iki kez yazılmıştır.
+    for c in sozluk.cozumler(kucuk):
+        cozum = c[3].split(" ", 1)[-1]
+        if "|" not in cozum and "+" not in cozum.replace("+A3sg", ""):
+            return True                                                    # yalın kelime
+        if (re.search(r":Opt\+A3sg$", cozum) or re.search(r":AfterDoingSo→Adv$", cozum)
+                or (":Verb" not in cozum and cozum.endswith("→Adj"))):
+            return True                                                    # koşa koşa, durup durup, meraklı meraklı
+    return False
 
 
 def harf_harf_yazilmis(metin: str) -> bool:

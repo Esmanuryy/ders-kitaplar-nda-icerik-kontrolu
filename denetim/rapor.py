@@ -92,3 +92,106 @@ tr.argo td:nth-child(2){{color:#b30a11;font-weight:bold}}h2{{font-size:17px;marg
 <p><b>Metni okunamayan sayfalar (denetlenmedi):</b> {okunamayan}</p>
 <table><tr><th>Sayfa</th><th>Tür</th><th>Kelime</th><th>Açıklama</th><th>Öneri</th><th>Tekrar</th><th>Geçtiği sayfalar</th><th>Bağlam</th></tr>
 {satirlar}</table></body></html>""", encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# PDF rapor
+YAZI_TIPI_YERLERI = [Path("C:/Windows/Fonts"), Path("/usr/share/fonts/truetype/dejavu"), Path("/Library/Fonts")]
+YAZI_TIPLERI = [("arial.ttf", "arialbd.ttf"), ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"), ("Arial.ttf", "Arial Bold.ttf")]
+
+
+def _yazi_tipi():
+    """Türkçe harfleri olan bir yazı tipi bulur: (klasör, normal, kalın)."""
+    for klasor in YAZI_TIPI_YERLERI:
+        for normal, kalin in YAZI_TIPLERI:
+            if (klasor / normal).exists() and (klasor / kalin).exists():
+                return klasor, normal, kalin
+    raise FileNotFoundError("PDF rapor için Türkçe harfli bir yazı tipi bulunamadı.")
+
+
+def pdf_yaz(sonuc, yol, tarih=""):
+    """Kapak bilgileri, değerlendirme ve hata tablosu olan, sayfa numaralı PDF rapor."""
+    import pymupdf
+
+    e = html.escape
+    klasor, normal, kalin = _yazi_tipi()
+    d = degerlendir(sonuc)
+    renk = {"temiz": "#1a6a3a", "cok_iyi": "#1a6a3a", "iyi": "#2d6a8a", "orta": "#8a5300", "zayif": "#b30910"}[d["seviye"]]
+    tur = "Sayısal ders" if getattr(sonuc, "kitap_turu", "sozel") == "sayisal" else "Sözel ders"
+    turler = "".join(
+        f"<tr><td>{KRITER_ADLARI[k]}</td><td class='sag'>{v['hata']}</td><td class='sag'>{sayi_yaz(v['binde'])}</td></tr>"
+        for k, v in d["turler"].items())
+    satirlar = "".join(
+        f"<tr><td class='sag'>{b.sayfa}</td><td>{KRITER_ADLARI[b.kriter]}</td><td><b>{e(b.kelime)}</b></td>"
+        f"<td>{e(b.aciklama)}</td><td>{e(b.oneri)}</td><td class='sag'>{b.adet}</td></tr>"
+        for b in sorted(sonuc.bulgular, key=lambda b: (b.sayfa, b.paragraf)))
+    uyarilar = "".join(f"<li>{e(u)}</li>" for u in d["uyarilar"])
+    govde = f"""
+<p class="etiket">DERS KİTABI DENETİM RAPORU</p>
+<h1>{e(sonuc.dosya_adi)}</h1>
+<p class="bilgi">{tur} · {sonuc.sayfa_sayisi} sayfa · {sonuc.paragraf_sayisi} paragraf · {sayi_yaz(d['kelime'])} kelime{(' · ' + e(tarih)) if tarih else ''}</p>
+
+<table class="kutu"><tr>
+<td class="puan"><p class="puan-sayi" style="color:{renk}">{d['puan']}</p><p class="puan-alt">/ 100</p>
+<p class="seviye" style="background-color:{renk}">{e(d['seviye_adi'])}</p></td>
+<td class="deg"><p><b>Değerlendirme:</b> {e(d['yorum'])}</p>
+<p>1000 kelimede <b>{sayi_yaz(d['binde'])}</b> hata · hatasız kelime oranı <b>%{sayi_yaz(d['dogru_yuzde'])}</b> ·
+sayfa başına <b>{sayi_yaz(d['sayfa_basina'])}</b> hata</p>
+<table class="kucuk"><tr><th>Hata türü</th><th class="sag">Yer</th><th class="sag">1000 kelimede</th></tr>{turler}</table>
+{('<ul>' + uyarilar + '</ul>') if uyarilar else ''}
+</td></tr></table>
+<p class="not">{e(d['not'])}</p>
+
+<h2>Bulgular ({len(sonuc.bulgular)})</h2>
+{('<table class="liste"><tr><th class="sag">Sayfa</th><th>Tür</th><th>Kelime</th><th>Neden hata?</th><th>Doğrusu / öneri</th><th class="sag">Kez</th></tr>' + satirlar + '</table>') if satirlar else '<p>Hata bulunamadı.</p>'}
+"""
+    css = f"""
+@font-face {{ font-family: rapor; src: url({normal}); }}
+@font-face {{ font-family: rapor; font-weight: bold; src: url({kalin}); }}
+* {{ font-family: rapor; }}
+body {{ font-size: 9.5pt; color: #17191d; }}
+.etiket {{ color: #dc0d15; font-size: 8pt; font-weight: bold; margin: 0; }}
+h1 {{ font-size: 17pt; margin: 2pt 0 2pt 0; }}
+h2 {{ font-size: 12.5pt; margin: 16pt 0 6pt 0; }}
+.bilgi {{ color: #5b616b; margin: 0 0 10pt 0; }}
+table {{ border-collapse: collapse; width: 100%; }}
+.kutu td {{ border: 1px solid #e4e6ea; padding: 8pt; vertical-align: top; }}
+.puan {{ width: 95pt; text-align: center; }}
+.puan-sayi {{ font-size: 30pt; font-weight: bold; margin: 0; }}
+.puan-alt {{ color: #8b919a; margin: 0 0 4pt 0; }}
+.seviye {{ color: #ffffff; font-weight: bold; padding: 2pt 6pt; margin: 0; }}
+.deg p {{ margin: 0 0 5pt 0; }}
+.kucuk th, .kucuk td {{ border: 1px solid #e4e6ea; padding: 2pt 5pt; font-size: 8.5pt; }}
+.kucuk th {{ background-color: #f5f6f8; text-align: left; }}
+.liste th {{ background-color: #dc0d15; color: #ffffff; text-align: left; padding: 4pt; font-size: 8.5pt; }}
+.liste td {{ border-bottom: 1px solid #e4e6ea; padding: 4pt; font-size: 8.5pt; vertical-align: top; }}
+.sag {{ text-align: right; }}
+.not {{ color: #8b919a; font-size: 7.5pt; margin-top: 6pt; }}
+ul {{ margin: 0; padding-left: 12pt; }}
+"""
+    hikaye = pymupdf.Story(html=govde, user_css=css, archive=pymupdf.Archive(str(klasor)))
+    import io
+    bellek = io.BytesIO()
+    yazici = pymupdf.DocumentWriter(bellek)
+    alan = pymupdf.paper_rect("a4")
+    icerik = alan + (42, 48, -42, -48)
+    devam = True
+    while devam:
+        cihaz = yazici.begin_page(alan)
+        devam, _ = hikaye.place(icerik)
+        hikaye.draw(cihaz)
+        yazici.end_page()
+    yazici.close()
+    # Her sayfaya üst çizgi, altbilgi ve sayfa numarası
+    belge = pymupdf.open("pdf", bellek.getvalue())
+    yazi = str(klasor / normal)
+    for i, sayfa in enumerate(belge, start=1):
+        sayfa.draw_rect(pymupdf.Rect(0, 0, alan.width, 5), color=None, fill=(220 / 255, 13 / 255, 21 / 255))
+        sayfa.insert_font(fontname="rapor", fontfile=yazi)
+        sayfa.insert_text((42, alan.height - 24), "Ders Kitabı Denetleyici · " + sonuc.dosya_adi[:70], fontname="rapor",
+                          fontsize=7.5, color=(.55, .57, .6))
+        sayfa.insert_text((alan.width - 90, alan.height - 24), f"Sayfa {i} / {belge.page_count}", fontname="rapor",
+                          fontsize=7.5, color=(.55, .57, .6))
+    belge.subset_fonts()                                  # yalnızca kullanılan harfler gömülür: dosya küçük olur
+    belge.save(str(yol), garbage=3, deflate=True)
+    belge.close()
