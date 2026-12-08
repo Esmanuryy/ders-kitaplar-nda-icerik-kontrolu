@@ -381,6 +381,13 @@
     [sonuc.toplam_bulgu, s.ARGO, s.YAZIM, s.NOKTALAMA].forEach((x, i) => { if (ozet[i]) ozet[i].textContent = x; });
     filtreleriCiz();
     if (typeof yogunlukCiz === "function") yogunlukCiz();
+    // Puan ve hata oranı kalan bulgulara göre yeniden hesaplanır (ekranda tüm bulgular varsa)
+    const d = sonuc.degerlendirme;
+    if (!sonuc.kesildi && d) {
+      postJson("/degerlendir", { kelime: d.kelime, sayfa: d.sayfa, bulgular: sonuc.bulgular.map((b) => ({ kriter: b.kriter, adet: b.adet })) })
+        .then((yeni) => { sonuc.degerlendirme = yeni; degerlendirmeyiCiz(yeni); })
+        .catch(() => { /* puan eski hâliyle kalır */ });
+    }
   }
 
   async function hataDegil(b, kart, dugme) {

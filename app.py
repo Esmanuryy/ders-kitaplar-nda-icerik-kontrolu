@@ -19,6 +19,7 @@ import traceback
 import uuid
 from collections import OrderedDict
 from dataclasses import asdict
+from types import SimpleNamespace
 from pathlib import Path
 
 import pymupdf
@@ -314,9 +315,37 @@ def pdf_dosyasi(is_id):
     return send_file(isin_pdfi(is_id), mimetype="application/pdf", download_name="kitap.pdf")
 
 
+@app.post("/degerlendir")
+def yeniden_degerlendir():
+    """"Bu hata değil" ile bulgu çıkarılınca puan ve hata oranı yeniden hesaplanır."""
+    veri = request.get_json(silent=True) or {}
+    try:
+        bulgular = [SimpleNamespace(kriter=str(b["kriter"]), adet=int(b["adet"])) for b in veri.get("bulgular", [])]
+        if any(b.kriter not in ("ARGO", "YAZIM", "NOKTALAMA") or b.adet < 1 for b in bulgular):
+            raise ValueError
+        sonuc = SimpleNamespace(bulgular=bulgular, kelime_sayisi=max(0, int(veri.get("kelime", 0))),
+                                sayfa_sayisi=max(0, int(veri.get("sayfa", 0))))
+    except (KeyError, TypeError, ValueError):
+        return hata("Geçersiz istek.")
+    return jsonify(degerlendir(sonuc))
+
+
 @app.errorhandler(413)
 def cok_buyuk(_):
     return hata(f"Dosya çok büyük (en fazla {MAX_PDF_MB} MB).", 413)
+
+
+@app.errorhandler(404)
+def bulunamadi(e):
+    api = ("/durum/", "/indir/", "/sayfa/", "/pdf/", "/izin", "/gecmis", "/degerlendir", "/denetle/")
+    if not request.path.startswith(api):                 # site sayfaları ve dosyaları: normal 404
+        return e
+    return hata("Aranan sayfa ya da dosya bulunamadı. Site yeniden başlatıldıysa kitabı tekrar denetleyin.", 404)
+
+
+@app.errorhandler(500)
+def sunucu_hatasi(_):
+    return hata("Beklenmeyen bir hata oluştu. Siyah penceredeki mesaja bakın ya da sayfayı yenileyip tekrar deneyin.", 500)
 
 
 if __name__ == "__main__":

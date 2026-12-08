@@ -106,7 +106,13 @@ class Denetleyici:
             satirlar = yol.read_text(encoding="utf-8").splitlines()
             if IZINLI_BOLUM in satirlar:
                 bas = satirlar.index(IZINLI_BOLUM)
-                satirlar = satirlar[:bas + 1] + [s for s in satirlar[bas + 1:] if s.strip() != k]
+                kalan = [s for s in satirlar[bas + 1:] if s.strip() != k]
+                if any(s.strip() for s in kalan):
+                    satirlar = satirlar[:bas + 1] + kalan
+                else:   # bölümde kelime kalmadı: başlığı ve önündeki boş satırı da kaldır
+                    satirlar = satirlar[:bas]
+                    while satirlar and not satirlar[-1].strip():
+                        satirlar.pop()
                 yol.write_text("\n".join(satirlar) + "\n", encoding="utf-8")
             self.listeler = replace(self.listeler, izinli_kokler=tuple(liste_oku(yol)))
         return k
@@ -183,7 +189,11 @@ class Denetleyici:
                      if (b.kelime, b.baglam) not in gorulen]
         if not matematik:
             bulgular += noktalama_bul(sayfa, par_no, metin, self.sozluk, pdf)
-        return bulgular
+        # "Bu hata değil" ile izin verilen kelimeler hangi kural yakalamış olursa olsun yazım hatası sayılmaz
+        # (sık yapılan yanlışlar listesindeki "herkez", küçük harfli özel isim "mehmet" gibi).
+        izinli = self.listeler.izinli_kokler
+        return [b for b in bulgular
+                if not (b.kriter == "YAZIM" and tr_kucuk(kelime_govdesi(b.kelime)).startswith(izinli))]
 
     def okunamaz_mi(self, metin: str) -> bool:
         """PDF'ten bozuk çıkan metin (yldzdr gibi harfleri kaybolmuş) ya da Türkçe olmayan paragraf."""

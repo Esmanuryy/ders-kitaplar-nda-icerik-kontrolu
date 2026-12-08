@@ -239,6 +239,10 @@ class YeniOzellikler(unittest.TestCase):
             self.assertEqual([b.kelime for b in d.paragraf_denetle(1, 1, metin)], [])
             d.izinli_sil("guzel")
             self.assertIn("guzel", [b.kelime for b in d.paragraf_denetle(1, 1, metin)])
+            # Sık yapılan yanlışlar listesindeki ve küçük harfli özel isim kuralına giren kelimeler de susturulur
+            for cumle, kelime in [("Herkez okula gitti.", "Herkez"), ("Dün mehmet bize geldi.", "mehmet")]:
+                d.izinli_ekle(kelime)
+                self.assertEqual([b.kelime for b in d.paragraf_denetle(1, 1, cumle)], [])
 
     def test_sayfa_araligi_ve_pdf_rapor(self):
         from denetim.rapor import pdf_yaz
