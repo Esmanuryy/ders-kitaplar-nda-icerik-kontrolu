@@ -111,8 +111,12 @@ def noktalama_bul(sayfa, par_no, metin, sozluk, pdf=False) -> list[Bulgu]:
         for m in kural.finditer(tarama):
             if m.group()[0] in "!?" and UZATMA_RE.search(re.search(r"\S*$", tarama[:m.start()]).group()):
                 continue                                         # İnanılmaaaaz!!: bilerek uzatılmış söz
-            ekle(cevre(metin, m.start(), m.end(), m.group()), aciklama,
-                 "Doğrusu: " + dogrusu(metin, m.start(), m.end(), duzelt(m.group())), m.start(), m.end())
+            bas, acikla = m.start(), aciklama
+            if m.group() == "," and tarama[bas - 1:bas] == " ":    # "Öğretmenimiz ,dersi": önceki boşluk da gider
+                bas = len(tarama[:bas].rstrip(" "))
+                acikla = "Virgülden önce boşluk bırakılmaz, virgülden sonra bir boşluk bırakılır."
+            ekle(cevre(metin, bas, m.end(), metin[bas:m.end()]), acikla,
+                 "Doğrusu: " + dogrusu(metin, bas, m.end(), duzelt(m.group())), bas, m.end())
 
     # Açılıp kapanmayan parantez ve tırnak ("a)" gibi madde işaretleri yüzünden yalnızca açık kalan aranır)
     # PDF'te parantez ve tırnak sayfa/sütun yüzünden başka paragrafta kapanabilir; orada denetlenmez.

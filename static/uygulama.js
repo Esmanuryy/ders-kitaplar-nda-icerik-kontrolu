@@ -216,9 +216,62 @@
     return d;
   }
 
+  // Hatalı yer düzeltilince cümlenin nasıl görüneceği: [öncesi, düzeltilmiş kısım, sonrası].
+  // Yalnızca tek ve kesin bir düzeltme varsa gösterilir (birkaç aday varsa hangisi olduğu bilinemez).
+  function duzeltilmisHali(b) {
+    let yeni = null;
+    if (b.kriter === "NOKTALAMA" && b.oneri.startsWith("Doğrusu: «")) yeni = b.oneri.slice(10).replace(/»$/, "");
+    else if (b.kriter === "YAZIM" && b.oneri.trim() && !/[.;,:]/.test(b.oneri)) {
+      yeni = b.oneri.trim();
+      if (b.kelime === b.kelime.toLocaleUpperCase("tr") && b.kelime.length > 1) yeni = yeni.toLocaleUpperCase("tr");
+      else if (b.kelime[0] !== b.kelime[0].toLocaleLowerCase("tr")) yeni = yeni[0].toLocaleUpperCase("tr") + yeni.slice(1);
+    }
+    if (!yeni || !b.baglam) return null;
+    const i = b.baglam.toLocaleLowerCase("tr").indexOf(b.kelime.toLocaleLowerCase("tr"));
+    if (i < 0) return null;
+    return [b.baglam.slice(0, i), yeni, b.baglam.slice(i + b.kelime.length)];
+  }
+
+  // ---------------- Düzeltme takibi ----------------
+  // "Düzelttim" işaretleri tarayıcıda kitap adına göre saklanır; aynı kitap yeniden denetlenince de hatırlanır.
+  const duzeltmeAnahtari = (b) => b.kriter + "|" + b.kelime + "|" + b.sayfa;
+  function duzeltilenler() {
+    try { return new Set(JSON.parse(localStorage.getItem("duzeltilen:" + sonuc.dosya)) || []); } catch { return new Set(); }
+  }
+  function duzeltilenleriKaydet(kume) {
+    try { localStorage.setItem("duzeltilen:" + sonuc.dosya, JSON.stringify([...kume])); } catch { /* gizli sekme */ }
+  }
+  function duzeltmeIlerlemesiCiz() {
+    const kume = duzeltilenler();
+    const toplam = sonuc.bulgular.length;
+    const biten = sonuc.bulgular.filter((b) => kume.has(duzeltmeAnahtari(b))).length;
+    $("#duzeltme").classList.toggle("gizli", !toplam);
+    $("#duzeltme-yazi").textContent = biten === toplam && toplam
+      ? "Bütün hatalar düzeltildi."
+      : biten + " / " + toplam + " bulgu düzeltildi";
+    $("#duzeltme-yuzde").textContent = toplam ? "%" + Math.round((biten * 100) / toplam) : "";
+    $("#duzeltme-dolu").style.width = toplam ? (biten * 100) / toplam + "%" : "0";
+    $("#duzeltme").classList.toggle("bitti", biten === toplam && toplam > 0);
+  }
+  function duzeltildiDegistir(b, kart, dugme) {
+    const kume = duzeltilenler(), a = duzeltmeAnahtari(b);
+    const simdi = !kume.has(a);
+    if (simdi) kume.add(a); else kume.delete(a);
+    duzeltilenleriKaydet(kume);
+    kart.classList.toggle("duzeltildi", simdi);
+    dugme.setAttribute("aria-pressed", simdi);
+    dugme.textContent = simdi ? "✓ Düzeltildi" : "Düzelttim";
+    duzeltmeIlerlemesiCiz();
+    if (simdi && $("#duzeltilenleri-gizle").checked) {
+      kart.classList.add("siliniyor");
+      setTimeout(() => listeyiCiz(), 280);
+    }
+  }
+
   function kartYap(b) {
     const k = KRITER[b.kriter];
-    const kart = el("article", "bulgu " + k.sinif);
+    const duzeldi = duzeltilenler().has(duzeltmeAnahtari(b));
+    const kart = el("article", "bulgu " + k.sinif + (duzeldi ? " duzeltildi" : ""));
     const ust = el("div", "bulgu-ust");
     ust.append(el("span", "rozet " + k.sinif, k.ad), sayfaDugmesi(b.sayfa, b, "Sayfa " + b.sayfa));
     if (b.adet > 1) {
@@ -229,13 +282,21 @@
       });
       ust.append(tekrar);
     }
+    const islem = el("div", "bulgu-islem");
     if (b.kriter === "YAZIM" && b.kelime.length >= 2) {
       const izin = el("button", "izin-btn", "Bu hata değil");
       izin.type = "button";
       izin.title = "Kelimeyi izinli kelimelere ekle; bir daha hata sayılmaz";
       izin.addEventListener("click", () => hataDegil(b, kart, izin));
-      ust.append(izin);
+      islem.append(izin);
     }
+    const duz = el("button", "duzelt-btn", duzeldi ? "✓ Düzeltildi" : "Düzelttim");
+    duz.type = "button";
+    duz.title = "Kitapta bu hatayı düzelttiyseniz işaretleyin";
+    duz.setAttribute("aria-pressed", duzeldi);
+    duz.addEventListener("click", () => duzeltildiDegistir(b, kart, duz));
+    islem.append(duz);
+    ust.append(islem);
     const govde = el("div", "bulgu-govde");
     const sol = el("div");
     sol.append(el("div", "kelime", b.kelime));
@@ -251,6 +312,13 @@
     const baglam = el("p", "baglam");
     vurgula(baglam, b.baglam, b.kelime);
     govde.append(sol, sag, baglam);
+    const hali = duzeltilmisHali(b);
+    if (hali) {
+      baglam.prepend(el("span", "satir-etiket", "Kitapta"));
+      const duzeltilmis = el("p", "duzeltilmis");
+      duzeltilmis.append(el("span", "satir-etiket", "Düzeltilmiş hâli"), hali[0], el("ins", null, hali[1]), hali[2]);
+      govde.append(duzeltilmis);
+    }
     kart.append(ust, govde);
     return kart;
   }
@@ -259,7 +327,9 @@
     const a = arama.toLocaleLowerCase("tr");
     const sira = { ARGO: 0, YAZIM: 1, NOKTALAMA: 2 };
     const aralikta = (b) => !sayfaAraligi || bulguSayfalari(b).some((s) => s >= sayfaAraligi[0] && s <= sayfaAraligi[1]);
+    const gizle = $("#duzeltilenleri-gizle").checked ? duzeltilenler() : null;
     const l = sonuc.bulgular.filter((b) => (filtre === "HEPSI" || b.kriter === filtre) && aralikta(b)
+      && !(gizle && gizle.has(duzeltmeAnahtari(b)))
       && (!a || (b.kelime + " " + b.baglam + " " + b.aciklama).toLocaleLowerCase("tr").includes(a)));
     if (siralama === "tekrar") l.sort((x, y) => y.adet - x.adet || x.sayfa - y.sayfa);
     else if (siralama === "tur") l.sort((x, y) => sira[x.kriter] - sira[y.kriter] || x.sayfa - y.sayfa);
@@ -277,7 +347,8 @@
       liste.classList.add("yeni");
     }
     if (!l.length) {
-      liste.append(el("p", "bos", sonuc.bulgular.length ? "Bu süzgece uyan bulgu yok." : "Hiç hata bulunamadı."));
+      liste.append(el("p", "bos", !sonuc.bulgular.length ? "Hiç hata bulunamadı."
+        : $("#duzeltilenleri-gizle").checked ? "Gösterilecek bulgu kalmadı; düzeltilenler gizleniyor." : "Bu süzgece uyan bulgu yok."));
     } else {
       l.slice(once, gosterilen).forEach((b, i) => {
         const kart = kartYap(b);
@@ -356,6 +427,7 @@
     $("#indir-pdf").href = "/indir/" + s.id + "/pdf";
     $("#indir-pdf").classList.toggle("gizli", !s.pdf_rapor);
     filtreleriCiz();
+    duzeltmeIlerlemesiCiz();
     listeyiCiz();
     const bolum = $("#sonuclar");
     bolum.classList.remove("gizli", "kapaniyor", "goster");
@@ -380,6 +452,7 @@
     const ozet = document.querySelectorAll("#ozet b");
     [sonuc.toplam_bulgu, s.ARGO, s.YAZIM, s.NOKTALAMA].forEach((x, i) => { if (ozet[i]) ozet[i].textContent = x; });
     filtreleriCiz();
+    duzeltmeIlerlemesiCiz();
     if (typeof yogunlukCiz === "function") yogunlukCiz();
     // Puan ve hata oranı kalan bulgulara göre yeniden hesaplanır (ekranda tüm bulgular varsa)
     const d = sonuc.degerlendirme;
@@ -654,6 +727,7 @@
   });
   $("#ara").addEventListener("input", (e) => { arama = e.target.value; gosterilen = SAYFA_BOYUTU; listeyiCiz(); });
   $("#sirala").addEventListener("change", (e) => { siralama = e.target.value; listeyiCiz(); });
+  $("#duzeltilenleri-gizle").addEventListener("change", () => { gosterilen = SAYFA_BOYUTU; listeyiCiz(); });
   $("#daha-btn").addEventListener("click", () => { gosterilen += SAYFA_BOYUTU; listeyiCiz(true); });
   $("#yazdir-btn").addEventListener("click", () => { gosterilen = Infinity; listeyiCiz(); window.print(); });
   // Yeni denetim: sonuçlar kapanır, form temizlenir. Seçilen kitap türü ve seçenekler korunur.

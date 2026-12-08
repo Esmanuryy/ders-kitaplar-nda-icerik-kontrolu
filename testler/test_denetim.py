@@ -274,6 +274,10 @@ class YeniOzellikler(unittest.TestCase):
         bulgu = [b for b in denetle("A = Keşistir(f, x) olur.") if b.kelime == "Keşistir"][0]
         self.assertTrue(bulgu.oneri.startswith("Kesiştir"))
 
+    def test_virgulden_onceki_bosluk_onerisi(self):
+        bulgu = [b for b in denetle("Öğretmenimiz ,dersi anlattı.") if b.kriter == "NOKTALAMA"][0]
+        self.assertEqual(bulgu.oneri, "Doğrusu: «Öğretmenimiz, dersi»")
+
 
 class Birlestirme(unittest.TestCase):
     def test_ayni_kelime_tek_bulgu(self):
