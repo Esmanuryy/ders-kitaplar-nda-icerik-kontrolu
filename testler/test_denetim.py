@@ -20,6 +20,7 @@ import pymupdf  # noqa: E402
 
 from denetim import Denetleyici  # noqa: E402
 from denetim.pdf import pdf_paragraflari  # noqa: E402
+from denetim.karsilastirma import karsilastir  # noqa: E402
 from denetim.rapor import Bulgu, bulgulari_birlestir  # noqa: E402
 
 D = None
@@ -285,6 +286,31 @@ class Birlestirme(unittest.TestCase):
         sonuc = bulgulari_birlestir(b)
         self.assertEqual(len(sonuc), 1)
         self.assertEqual((sonuc[0].adet, sonuc[0].sayfalar), (3, "3, 7"))
+
+
+class BaskiKarsilastirma(unittest.TestCase):
+    @staticmethod
+    def bulgu(kriter, kelime, sayfa):
+        return {"kriter": kriter, "kelime": kelime, "sayfa": sayfa, "sayfalar": str(sayfa), "adet": 1,
+                "oneri": "x", "aciklama": "a", "baglam": kelime}
+
+    def test_duzeltilen_devam_eden_ve_yeni_cikan(self):
+        eski = [self.bulgu("YAZIM", "herkez", 12), self.bulgu("YAZIM", "guzel", 3), self.bulgu("NOKTALAMA", "gitti gitti", 5)]
+        # Yeni baskıda sayfalar kaymış: "Herkez" 14. sayfada, büyük harfle; "guzel" düzeltilmiş; "yanlız" yeni çıkmış
+        yeni = [self.bulgu("YAZIM", "Herkez", 14), self.bulgu("NOKTALAMA", "gitti gitti", 6), self.bulgu("YAZIM", "yanlız", 9)]
+        s = karsilastir(eski, yeni)
+        self.assertEqual([b["kelime"] for b in s["duzeltilen"]], ["guzel"])
+        self.assertEqual([b["kelime"] for b in s["yeni_cikan"]], ["yanlız"])
+        devam = {b["kelime"]: (b["eski_sayfalar"], b["sayfalar"]) for b in s["devam"]}
+        self.assertEqual(devam, {"Herkez": ("12", "14"), "gitti gitti": ("5", "6")})
+        self.assertEqual(s["duzeltme_orani"], 33)
+
+    def test_ayni_kelime_farkli_turde_ayri_sayilir(self):
+        s = karsilastir([self.bulgu("ARGO", "lan", 1)], [self.bulgu("YAZIM", "lan", 1)])
+        self.assertEqual((s["sayilar"]["duzeltilen"], s["sayilar"]["yeni_cikan"]), (1, 1))
+
+    def test_hatasiz_eski_baski(self):
+        self.assertIsNone(karsilastir([], [self.bulgu("YAZIM", "guzel", 1)])["duzeltme_orani"])
 
 
 if __name__ == "__main__":

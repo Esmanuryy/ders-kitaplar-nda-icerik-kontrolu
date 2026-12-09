@@ -23,6 +23,7 @@
 
   let pdfDosya = null, sonuc = null, filtre = "HEPSI", arama = "", siralama = "sayfa", gosterilen = SAYFA_BOYUTU;
   let sayfaAraligi = null;                                  // grafikten seçilen sayfalar: [ilk, son]
+  let karsilastirma = null, kSekme = "duzeltilen";          // baskı karşılaştırması
   let sureSayaci = null;
 
   const azHareket = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -185,6 +186,9 @@
       }
       sonuc = await isiIzle(is.is_id);
       sonuc.id = is.is_id;
+      // Başka baskıyla karşılaştırırken ikinci kitap aynı ayarlarla denetlenir
+      sonuc.ayarlar = { tdk, etkinlik: $("#etkinlik-sec").checked, tur: kitapTuru(), ilk: $("#ilk-sayfa").value, son: $("#son-sayfa").value };
+      karsilastirma = null;
       ilerleme("Tamamlandı", 100);
       await bekleMs(450);                                     // son aşamanın onayı görünsün
       filtre = "HEPSI"; arama = ""; $("#ara").value = ""; gosterilen = SAYFA_BOYUTU;
@@ -426,6 +430,8 @@
     $("#indir-html").href = "/indir/" + s.id + "/html";
     $("#indir-pdf").href = "/indir/" + s.id + "/pdf";
     $("#indir-pdf").classList.toggle("gizli", !s.pdf_rapor);
+    $("#karsilastir-btn").classList.toggle("gizli", !s.pdf);
+    karsilastirmaCiz();
     filtreleriCiz();
     duzeltmeIlerlemesiCiz();
     listeyiCiz();
@@ -615,6 +621,111 @@
     $("#deg-not").textContent = d.not;
   }
 
+  // ---------------- Başka baskıyla karşılaştırma ----------------
+  // Ekrandaki sonuç eski baskı sayılır; seçilen PDF (yeni baskı) aynı ayarlarla denetlenir ve bulgular eşleştirilir.
+  async function baskiKarsilastir(dosya) {
+    if (!dosya) return;
+    if (!dosya.name.toLowerCase().endsWith(".pdf")) { toast("Yalnızca PDF dosyaları yüklenebilir."); return; }
+    const eski = sonuc, a = eski.ayarlar;
+    bekle(true);
+    try {
+      const f = new FormData();
+      f.append("pdf", dosya);
+      f.append("tdk", a.tdk ? "1" : "0");
+      f.append("etkinlik", a.etkinlik ? "1" : "0");
+      f.append("tur", a.tur);
+      f.append("ilk", a.ilk);
+      f.append("son", a.son);
+      const is = await gonder("/denetle/pdf", f, false);
+      const yeni = await isiIzle(is.is_id);
+      ilerleme("Baskılar karşılaştırılıyor…", 100);
+      const veri = await postJson("/karsilastir", { eski: eski.id, yeni: is.is_id });
+      karsilastirma = { veri, yeniId: is.is_id, yeniToplam: yeni.toplam_sayfa };
+      kSekme = veri.sayilar.duzeltilen ? "duzeltilen" : veri.sayilar.yeni_cikan ? "yeni_cikan" : "devam";
+      await bekleMs(300);
+      karsilastirmaCiz();
+      $("#karsilastirma").scrollIntoView({ behavior: azHareket() ? "auto" : "smooth", block: "start" });
+    } catch (e) {
+      toast(e instanceof TypeError ? "Site şu anda kapalı. Siteyi yeniden başlatıp tekrar deneyin." : e.message);
+    } finally {
+      bekle(false);
+      $("#baski-girdi").value = "";
+    }
+  }
+
+  function karsilastirmaCiz() {
+    const kutu = $("#karsilastirma");
+    kutu.classList.toggle("gizli", !karsilastirma);
+    if (!karsilastirma) return;
+    const v = karsilastirma.veri, s = v.sayilar;
+    $("#k-dosyalar").replaceChildren(el("span", "k-eski", v.eski.dosya), el("span", "k-ok", "→"), el("span", "k-yeni", v.yeni.dosya));
+    $("#k-oran").textContent = v.duzeltme_orani === null ? "Eski baskıda hata yoktu."
+      : "Eski baskıdaki hataların %" + v.duzeltme_orani + "'i yeni baskıda düzeltilmiş.";
+    const fark = v.yeni.puan - v.eski.puan;
+    const kartlar = $("#k-kartlar");
+    kartlar.replaceChildren();
+    [["duzeltilen", s.duzeltilen, "düzeltilen hata"], ["devam", s.devam, "hâlâ duran hata"],
+      ["yeni_cikan", s.yeni_cikan, "yeni çıkan hata"]].forEach(([sinif, sayi, ad]) => {
+      const k = el("div", "k-kart " + sinif), b = el("b", null, "0");
+      k.append(b, el("span", null, ad));
+      kartlar.append(k);
+      say(b, sayi);
+    });
+    const puan = el("div", "k-kart puan-fark " + (fark > 0 ? "artti" : fark < 0 ? "azaldi" : ""));
+    puan.append(el("b", null, v.eski.puan + " → " + v.yeni.puan),
+      el("span", null, "puan " + (fark > 0 ? "(+" + fark + ")" : fark < 0 ? "(" + fark + ")" : "(değişmedi)")));
+    kartlar.append(puan);
+
+    const sekmeler = $("#k-sekmeler");
+    sekmeler.replaceChildren();
+    [["duzeltilen", "Düzeltilenler"], ["devam", "Hâlâ duranlar"], ["yeni_cikan", "Yeni çıkanlar"]].forEach(([kod, ad]) => {
+      const d = el("button", "filtre", ad + " (" + s[kod] + ")");
+      d.type = "button";
+      d.setAttribute("aria-pressed", kSekme === kod);
+      d.addEventListener("click", () => { kSekme = kod; karsilastirmaCiz(); });
+      sekmeler.append(d);
+    });
+
+    const liste = $("#k-liste");
+    liste.replaceChildren();
+    const eskiKaynak = { id: sonuc.id, toplam: sonuc.toplam_sayfa, ad: "Eski baskı" };
+    const yeniKaynak = { id: karsilastirma.yeniId, toplam: karsilastirma.yeniToplam, ad: "Yeni baskı" };
+    const sayfalar = (b, metin, kaynak, sayfaListesi, asil = true) => {   // asil: bulgunun cümlesi bu baskıdan
+      const p = el("span", "k-sayfa");
+      p.append(metin + ": ");
+      String(sayfaListesi).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 6).forEach((no, i) => {
+        if (i) p.append(", ");
+        const d = el("button", "sayfa-btn", "s. " + no);
+        d.type = "button";
+        d.title = kaynak.ad + ", " + no + ". sayfayı aç";
+        d.addEventListener("click", () => sayfaAc(Number(no), { ...b, sayfa: Number(no), sayfalar: sayfaListesi,
+          baglam: asil && Number(no) === Number(b.sayfa) ? b.baglam : "" }, kaynak));
+        p.append(d);
+      });
+      return p;
+    };
+    const bos = { duzeltilen: "Eski baskıdaki hataların hiçbiri düzeltilmemiş.", devam: "Eski baskıdaki hataların hepsi düzeltilmiş.",
+      yeni_cikan: "Yeni baskıda yeni bir hata çıkmamış." };
+    if (!v[kSekme].length) liste.append(el("p", "bos", bos[kSekme]));
+    v[kSekme].forEach((b, i) => {
+      const k = KRITER[b.kriter];
+      const satir = el("div", "k-satir " + kSekme);
+      satir.style.animationDelay = Math.min(i, 12) * 0.03 + "s";
+      const sol = el("div", "k-sol");
+      sol.append(el("span", "rozet " + k.sinif, k.ad), el("b", "k-kelime", b.kelime));
+      const sag = el("div", "k-sag");
+      let oneri = b.oneri.startsWith("Doğrusu: ") ? b.oneri.slice(9) : b.oneri;
+      if (b.kriter !== "ARGO") sag.append(el("span", "k-oneri", "Doğrusu: " + oneri));
+      if (kSekme === "duzeltilen") sag.append(sayfalar(b, "Eski baskı", eskiKaynak, b.sayfalar));
+      else if (kSekme === "yeni_cikan") sag.append(sayfalar(b, "Yeni baskı", yeniKaynak, b.sayfalar));
+      else sag.append(sayfalar(b, "Eski baskı", eskiKaynak, b.eski_sayfalar, false), sayfalar(b, "Yeni baskı", yeniKaynak, b.sayfalar));
+      satir.append(sol, sag);
+      liste.append(satir);
+    });
+    $("#k-not").textContent = "Baskılar arasında sayfa numaraları kayabildiği için hatalar sayfaya göre değil, hatalı kelimeye göre eşleştirildi."
+      + (v.kesildi ? " Bulgu sayısı çok fazla olduğu için yalnızca ekranda gösterilen bulgular karşılaştırıldı." : "");
+  }
+
   // ---------------- Sayfa görüntüleyici ----------------
   let gAcik = null, gSonOdak = null;
 
@@ -622,9 +733,10 @@
     return String(b.sayfalar || b.sayfa).split(",").map((s) => Number(s.trim())).concat(Number(b.sayfa));
   }
 
-  function sayfaAc(no, b) {
+  // kaynak: hangi denetimin PDF'i açılacak (baskı karşılaştırmasında yeni baskı da açılabilir)
+  function sayfaAc(no, b, kaynak) {
     gSonOdak = document.activeElement;
-    gAcik = { no, b };
+    gAcik = { no, b, kaynak: kaynak || { id: sonuc.id, toplam: sonuc.toplam_sayfa, ad: "" } };
     $("#gosterici").hidden = false;
     requestAnimationFrame(() => $("#gosterici").classList.add("acik"));
     document.body.classList.add("kilitli");
@@ -633,19 +745,19 @@
   }
 
   function sayfaCiz() {
-    const { no, b } = gAcik, son = sonuc.toplam_sayfa || no;
+    const { no, b, kaynak } = gAcik, son = kaynak.toplam || no;
     const asilSayfa = bulguSayfalari(b).includes(no);
-    $("#g-baslik").textContent = "Sayfa " + no + " / " + son;
+    $("#g-baslik").textContent = (kaynak.ad ? kaynak.ad + " · " : "") + "Sayfa " + no + " / " + son;
     $("#g-baglam").replaceChildren();
     if (no === Number(b.sayfa)) vurgula($("#g-baglam"), b.baglam, b.kelime);
     $("#g-durum").textContent = "Yükleniyor…";
     $("#g-onceki").disabled = no <= 1;
     $("#g-sonraki").disabled = no >= son;
-    $("#g-pdf").href = "/pdf/" + sonuc.id + "#page=" + no;
+    $("#g-pdf").href = "/pdf/" + kaynak.id + "#page=" + no;
     const resim = $("#g-resim");
     $("#g-yukleniyor").classList.remove("gizli");
     resim.classList.add("yukleniyor");
-    const adres = "/sayfa/" + sonuc.id + "/" + no + (asilSayfa ? "?k=" + encodeURIComponent(b.kelime) : "");
+    const adres = "/sayfa/" + kaynak.id + "/" + no + (asilSayfa ? "?k=" + encodeURIComponent(b.kelime) : "");
     fetch(adres).then((r) => {
       if (!r.ok) throw new Error();
       const sayi = Number(r.headers.get("X-Isaretlenen") || 0);
@@ -727,6 +839,9 @@
   });
   $("#ara").addEventListener("input", (e) => { arama = e.target.value; gosterilen = SAYFA_BOYUTU; listeyiCiz(); });
   $("#sirala").addEventListener("change", (e) => { siralama = e.target.value; listeyiCiz(); });
+  $("#karsilastir-btn").addEventListener("click", () => $("#baski-girdi").click());
+  $("#baski-girdi").addEventListener("change", (e) => baskiKarsilastir(e.target.files[0]));
+  $("#k-kapat").addEventListener("click", () => { karsilastirma = null; karsilastirmaCiz(); });
   $("#duzeltilenleri-gizle").addEventListener("change", () => { gosterilen = SAYFA_BOYUTU; listeyiCiz(); });
   $("#daha-btn").addEventListener("click", () => { gosterilen += SAYFA_BOYUTU; listeyiCiz(true); });
   $("#yazdir-btn").addEventListener("click", () => { gosterilen = Infinity; listeyiCiz(); window.print(); });

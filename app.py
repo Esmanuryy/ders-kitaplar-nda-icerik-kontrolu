@@ -27,6 +27,7 @@ from flask import Flask, abort, jsonify, render_template, request, send_file
 
 from denetim import Denetleyici, csv_yaz, degerlendir, html_yaz
 from denetim.rapor import pdf_yaz
+from denetim.karsilastirma import karsilastir
 from denetim.pdf import KITAP_TURLERI
 
 MAX_PDF_MB = int(os.environ.get("DENETLEYICI_MAX_MB", "500"))
@@ -330,6 +331,29 @@ def yeniden_degerlendir():
     return jsonify(degerlendir(sonuc))
 
 
+@app.post("/karsilastir")
+def baskilari_karsilastir():
+    """İki denetimin (eski ve yeni baskı) bulgularını karşılaştırır."""
+    veri = request.get_json(silent=True) or {}
+    isler = []
+    for ad in ("eski", "yeni"):
+        is_id = str(veri.get(ad, ""))
+        if not ID_BICIMI.match(is_id) or is_id not in ISLER:
+            return hata("Denetim bulunamadı. Site yeniden başlatıldıysa iki baskıyı da tekrar denetleyin.", 404)
+        if ISLER[is_id]["durum"] != "bitti":
+            return hata("Denetim henüz bitmedi.")
+        isler.append(ISLER[is_id]["sonuc"])
+    if veri["eski"] == veri["yeni"]:
+        return hata("Aynı denetim kendisiyle karşılaştırılamaz.")
+    eski, yeni = isler
+    sonuc = karsilastir(eski["bulgular"], yeni["bulgular"])
+    sonuc.update(
+        eski={"dosya": eski["dosya"], "puan": eski["degerlendirme"]["puan"], "sayfa": eski.get("toplam_sayfa")},
+        yeni={"dosya": yeni["dosya"], "puan": yeni["degerlendirme"]["puan"], "sayfa": yeni.get("toplam_sayfa")},
+        kesildi=eski["kesildi"] or yeni["kesildi"])
+    return jsonify(sonuc)
+
+
 @app.errorhandler(413)
 def cok_buyuk(_):
     return hata(f"Dosya çok büyük (en fazla {MAX_PDF_MB} MB).", 413)
@@ -337,7 +361,7 @@ def cok_buyuk(_):
 
 @app.errorhandler(404)
 def bulunamadi(e):
-    api = ("/durum/", "/indir/", "/sayfa/", "/pdf/", "/izin", "/gecmis", "/degerlendir", "/denetle/")
+    api = ("/durum/", "/indir/", "/sayfa/", "/pdf/", "/izin", "/gecmis", "/degerlendir", "/denetle/", "/karsilastir")
     if not request.path.startswith(api):                 # site sayfaları ve dosyaları: normal 404
         return e
     return hata("Aranan sayfa ya da dosya bulunamadı. Site yeniden başlatıldıysa kitabı tekrar denetleyin.", 404)

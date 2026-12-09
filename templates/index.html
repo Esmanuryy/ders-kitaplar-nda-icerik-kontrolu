@@ -152,6 +152,10 @@
         <a class="btn ikincil" id="indir-html" href="#">HTML rapor</a>
         <a class="btn ikincil" id="indir-csv" href="#">Excel (CSV)</a>
         <button class="btn ikincil" id="yazdir-btn" type="button">Yazdır</button>
+        <button class="btn karsilastir-btn gizli" id="karsilastir-btn" type="button" title="Aynı kitabın yeni baskısını yükleyin; hangi hataların düzeltildiği gösterilir">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 4 3 8l4 4V9h9V7H7V4Zm10 8v3H8v2h9v3l4-4-4-4Z"/></svg>
+          Başka baskıyla karşılaştır</button>
+        <input type="file" id="baski-girdi" accept="application/pdf,.pdf" hidden>
       </div>
     </div>
 
@@ -178,6 +182,20 @@
         <ul class="deg-uyari" id="deg-uyarilar"></ul>
         <p class="not" id="deg-not"></p>
       </div>
+    </section>
+    <section class="kart karsilastirma gizli" id="karsilastirma" aria-labelledby="k-baslik">
+      <div class="k-ust">
+        <div>
+          <h3 id="k-baslik">Baskı karşılaştırması</h3>
+          <p class="k-dosyalar" id="k-dosyalar"></p>
+        </div>
+        <button class="baglanti" id="k-kapat" type="button">Karşılaştırmayı kapat</button>
+      </div>
+      <p class="k-oran" id="k-oran"></p>
+      <div class="k-kartlar" id="k-kartlar"></div>
+      <div class="filtreler k-sekmeler" id="k-sekmeler" role="group" aria-label="Karşılaştırma listesi"></div>
+      <div class="k-liste" id="k-liste"></div>
+      <p class="not" id="k-not"></p>
     </section>
     <section class="kart yogunluk gizli" id="yogunluk" aria-labelledby="yog-baslik">
       <div class="yog-ust">
