@@ -170,9 +170,24 @@ def yay_ucu_mu(kutu, atilan) -> bool:
     return any(-0.2 * h <= x0 - a1 <= 0.8 * h and abs((b0 + b1) / 2 - orta) < 1.5 * h for a0, b0, a1, b1 in atilan)
 
 
-def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False) -> tuple[list[str], bool]:
+def vurgulu_kelimeler(span, vurgulu) -> None:
+    """İtalik ya da kalın yazılmış kısa ifadelerdeki kelimeleri vurgulu kümesine ekler. Ders kitaplarında bilimsel
+    adlar (Canis familiaris) italik, tanımı yapılan terimler (pürin, hif) kalın yazılır. Büyük harfli başlıklar ve
+    uzun italik paragraflar alınmaz."""
+    metin = span["text"].strip()
+    if not metin or metin.isupper():
+        return
+    italik = span["flags"] & 2 or re.search(r"italic|oblique|-it$", span["font"], re.I)
+    kalin = span["flags"] & 16 or re.search(r"bold|black|heavy", span["font"], re.I)
+    kelimeler = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû]+", metin)
+    if (italik or kalin) and 0 < len(kelimeler) <= 4:
+        vurgulu.update(k.replace("I", "ı").replace("İ", "i").lower() for k in kelimeler)
+
+
+def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None) -> tuple[list[str], bool]:
     """Sayfanın metnini okuma sırasıyla verir. Her satır, hemen üstünde ve aynı yatay konumda olan satırın
-    devamı sayılır; böylece yan yana sütunlar karışmaz. Dikey ve yay biçimli süs yazıları alınmaz."""
+    devamı sayılır; böylece yan yana sütunlar karışmaz. Dikey ve yay biçimli süs yazıları alınmaz.
+    vurgulu verilirse sayfada italik ya da kalın yazılmış kelimeler bu kümeye eklenir."""
     bayrak = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_LIGATURES & ~pymupdf.TEXT_PRESERVE_IMAGES
     normal, suslu, gorulen, atilan = [], [], [], []
     for blok in sayfa.get_text("dict", flags=bayrak)["blocks"]:
@@ -180,6 +195,9 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False) -> tuple[list[str]
             metin = "".join(MATEMATIK if MATEMATIK_YAZI_TIPI.match(s["font"]) and s["text"].strip() else s["text"]
                             for s in l["spans"])
             metin = re.sub(f"{MATEMATIK}+", MATEMATIK, metin)
+            if vurgulu is not None:
+                for s in l["spans"]:
+                    vurgulu_kelimeler(s, vurgulu)
             if not metin.strip():
                 continue
             x0, y0, x1, y1 = l["bbox"]
@@ -296,16 +314,18 @@ def paragraflari_birlestir(parcalar):
     yield from map(tuple, bekleyen)
 
 
-def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False, aralik=None):
+def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False, aralik=None,
+                  vurgulu=None):
     """PDF'teki her metin parçasını (sayfa_no, metin) olarak verir. etkinlik_atla açıksa etkinlik bölümleri alınmaz
-    ve bu sayfaların numaraları atlanan listesine eklenir. aralik=(ilk, son): yalnızca bu sayfalar okunur."""
+    ve bu sayfaların numaraları atlanan listesine eklenir. aralik=(ilk, son): yalnızca bu sayfalar okunur.
+    vurgulu verilirse kitapta italik ya da kalın yazılmış kelimeler bu kümeye eklenir."""
     with pymupdf.open(yol) as belge:
         ilk, son = aralik or (1, belge.page_count)
         ilk, son = max(1, ilk), min(belge.page_count, son)
         toplam = max(1, son - ilk + 1)
         for sayfa_no in range(ilk, son + 1):
             sayfa = belge[sayfa_no - 1]
-            bloklar, etkinlik_var = sayfa_bloklari(sayfa, etkinlik_atla, sayisal)
+            bloklar, etkinlik_var = sayfa_bloklari(sayfa, etkinlik_atla, sayisal, vurgulu)
             if etkinlik_var and atlanan is not None:
                 atlanan.append(sayfa_no)
             for blok in bloklar:
@@ -316,9 +336,10 @@ def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sa
                 ilerleme(okunan, toplam)
 
 
-def pdf_paragraflari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False, aralik=None):
+def pdf_paragraflari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False, aralik=None,
+                     vurgulu=None):
     """PDF'teki paragrafları (sayfa_no, paragraf_no, metin) olarak verir."""
-    return paragraflari_birlestir(pdf_parcalari(yol, ilerleme, etkinlik_atla, atlanan, sayisal, aralik))
+    return paragraflari_birlestir(pdf_parcalari(yol, ilerleme, etkinlik_atla, atlanan, sayisal, aralik, vurgulu))
 
 
 def metin_paragraflari(metin: str) -> list:

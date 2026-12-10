@@ -21,6 +21,7 @@ from .ozel_isim import ozel_isimleri_ayir
 from .pdf import BOLUNME, KITAP_TURLERI, MATEMATIK, SUSLU, metin_paragraflari, pdf_paragraflari
 from .rapor import Bulgu, bulgulari_birlestir
 from .sozluk import Sozluk, liste_oku, yanlis_sozlugu_oku
+from .terim import terimleri_isaretle
 from .tdk import TDK, OnbellektenTDK, tdk_guvenilir_mi, toplu_sorgula
 
 PROJE = Path(__file__).resolve().parent.parent
@@ -221,9 +222,10 @@ class Denetleyici:
         return OnbellektenTDK(gercek), ("kismen" if cevapsiz > 0.05 else "kullanildi")
 
     def denetle(self, paragraflar, dosya_adi, tdk_kullan=True, ilerleme=None, kitap_turu="sozel",
-                pdf_metni=True) -> Sonuc:
+                pdf_metni=True, vurgulu=frozenset()) -> Sonuc:
         """Paragrafların tamamını denetler. ilerleme(aşama, yüzde) ile durum bildirilir.
-        kitap_turu: "sozel" (Türkçe, tarih...) ya da "sayisal" (matematik, fizik...)."""
+        kitap_turu: "sozel" (Türkçe, tarih...) ya da "sayisal" (matematik, fizik...).
+        vurgulu: kitapta italik ya da kalın yazılmış kelimeler (terim olabilecekleri işaretlemek için)."""
         if kitap_turu not in KITAP_TURLERI:
             raise ValueError(f"Bilinmeyen kitap türü: {kitap_turu}")
         sayisal = kitap_turu == "sayisal"
@@ -260,6 +262,7 @@ class Denetleyici:
             if i % 50 == 0 or i == len(paragraflar):
                 ilerleme(f"Metin denetleniyor (paragraf {i}/{len(paragraflar)})", 62 + int(36 * i / len(paragraflar)))
         sonuc.bulgular = bulgulari_birlestir(ham)
+        terimleri_isaretle(sonuc.bulgular, vurgulu)
         sonuc.okunamayan_sayfalar = sorted(set(okunamayan))
         sonuc.sure = round(time.time() - basla, 1)
         return sonuc
@@ -269,11 +272,12 @@ class Denetleyici:
         """etkinlik_atla: kitaptaki etkinlik bölümleri (bilerek yanlış yazılmış alıştırmalar) denetlenmez.
         Sayısal kitaplarda örnek çözümler, uygulamalar ve alıştırmalar da atlanır."""
         ilerleme = ilerleme or (lambda asama, yuzde: None)
-        atlanan = []
+        atlanan, vurgulu = [], set()
         paragraflar = list(pdf_paragraflari(str(yol), lambda s, t: ilerleme(
             f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(18 * s / t)), etkinlik_atla, atlanan,
-            kitap_turu == "sayisal", aralik))
-        sonuc = self.denetle(paragraflar, dosya_adi or Path(yol).name, tdk_kullan, ilerleme, kitap_turu)
+            kitap_turu == "sayisal", aralik, vurgulu))
+        sonuc = self.denetle(paragraflar, dosya_adi or Path(yol).name, tdk_kullan, ilerleme, kitap_turu,
+                             vurgulu=frozenset(vurgulu))
         sonuc.etkinlik_sayfalari = atlanan
         sonuc.aralik = aralik
         return sonuc

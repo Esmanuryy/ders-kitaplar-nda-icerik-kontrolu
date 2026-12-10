@@ -22,6 +22,7 @@ from denetim import Denetleyici  # noqa: E402
 from denetim.pdf import pdf_paragraflari  # noqa: E402
 from denetim.karsilastirma import karsilastir  # noqa: E402
 from denetim.rapor import Bulgu, bulgulari_birlestir  # noqa: E402
+from denetim.terim import terimleri_isaretle  # noqa: E402
 
 D = None
 
@@ -286,6 +287,38 @@ class Birlestirme(unittest.TestCase):
         sonuc = bulgulari_birlestir(b)
         self.assertEqual(len(sonuc), 1)
         self.assertEqual((sonuc[0].adet, sonuc[0].sayfalar), (3, "3, 7"))
+
+
+class TerimIsaretleme(unittest.TestCase):
+    """Bilimsel ad ya da terim olabilecek yazım bulguları gizlenmez, yanına not düşülür."""
+
+    def test_italik_ve_sik_gecen_kelimeler(self):
+        b = {k: Bulgu(1, 1, "YAZIM", k, "a", "x", k, adet) for k, adet in
+             [("pürin", 1), ("tigrisin", 1), ("karbohidrat", 2), ("karbohidratlar", 2), ("gecirgen", 1)]}
+        nokta = Bulgu(1, 1, "NOKTALAMA", "pürin pürin", "a", "x", "")
+        terimleri_isaretle(list(b.values()) + [nokta], vurgulu={"pürin", "tigris"})
+        self.assertIn("italik", b["pürin"].terim)
+        self.assertIn("italik", b["tigrisin"].terim)         # italik yazılmış kelimenin ekli hâli
+        self.assertIn("4 kez", b["karbohidratlar"].terim)    # aynı kökten bulgular birlikte sayılır
+        self.assertEqual(b["gecirgen"].terim, "")            # bir kez geçen gerçek yazım hatası işaretlenmez
+        self.assertEqual(nokta.terim, "")
+
+    def test_pdfte_italik_yazilan_bilimsel_ad(self):
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "terim.pdf"
+            belge = pymupdf.open()
+            sayfa = belge.new_page()
+            sayfa.insert_font(fontname="tr", fontfile="C:/Windows/Fonts/arial.ttf")
+            sayfa.insert_font(fontname="it", fontfile="C:/Windows/Fonts/ariali.ttf")
+            sayfa.insert_text((50, 60), "Meyve yarasasının adı", fontname="tr", fontsize=11)
+            sayfa.insert_text((50, 75), "medyus", fontname="it", fontsize=11)
+            sayfa.insert_text((50, 90), "olarak yazılır. Su gecirgen zardan geçer.", fontname="tr", fontsize=11)
+            belge.save(yol)
+            belge.close()
+            sonuc = D.pdf_denetle(yol, tdk_kullan=False, kitap_turu="sayisal")
+        bulgular = {b.kelime: b for b in sonuc.bulgular}
+        self.assertTrue(bulgular["medyus"].terim)
+        self.assertEqual(bulgular["gecirgen"].terim, "")
 
 
 class BaskiKarsilastirma(unittest.TestCase):

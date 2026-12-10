@@ -9,6 +9,7 @@ from .degerlendirme import degerlendir, sayi_yaz
 from .metin import tr_kucuk
 
 KRITER_ADLARI = {"ARGO": "Argo / uygunsuz", "YAZIM": "Yazım", "NOKTALAMA": "Noktalama"}
+TERIM_NOTU = "<br><small>(terim olabilir)</small>"
 
 
 @dataclass
@@ -22,6 +23,7 @@ class Bulgu:
     baglam: str          # sorunlu yerin çevresindeki metin
     adet: int = 1        # aynı bulgu kaç kez geçti
     sayfalar: str = ""   # geçtiği sayfalar
+    terim: str = ""      # boş değilse: bu kelime bilimsel ad ya da terim olabilir (nedeni yazılır)
 
 
 def bulgulari_birlestir(bulgular) -> list[Bulgu]:
@@ -51,7 +53,7 @@ def html_yaz(sonuc, yol):
     """Yazdırılabilir, tek dosyalık HTML rapor."""
     e = html.escape
     satirlar = "".join(
-        f"<tr class='{b.kriter.lower()}'><td>{b.sayfa}</td><td>{KRITER_ADLARI[b.kriter]}</td><td><b>{e(b.kelime)}</b></td>"
+        f"<tr class='{b.kriter.lower()}'><td>{b.sayfa}</td><td>{KRITER_ADLARI[b.kriter]}</td><td><b>{e(b.kelime)}</b>{TERIM_NOTU if b.terim else ""}</td>"
         f"<td>{e(b.aciklama)}</td><td>{e(b.oneri)}</td><td>{b.adet}</td><td>{e(b.sayfalar)}</td><td>{e(b.baglam)}</td></tr>"
         for b in sonuc.bulgular)
     sayilar = " · ".join(f"{KRITER_ADLARI[k]}: {v}" for k, v in sonuc.sayilar().items())
@@ -122,7 +124,7 @@ def pdf_yaz(sonuc, yol, tarih=""):
         f"<tr><td>{KRITER_ADLARI[k]}</td><td class='sag'>{v['hata']}</td><td class='sag'>{sayi_yaz(v['binde'])}</td></tr>"
         for k, v in d["turler"].items())
     satirlar = "".join(
-        f"<tr><td class='sag'>{b.sayfa}</td><td>{KRITER_ADLARI[b.kriter]}</td><td><b>{e(b.kelime)}</b></td>"
+        f"<tr><td class='sag'>{b.sayfa}</td><td>{KRITER_ADLARI[b.kriter]}</td><td><b>{e(b.kelime)}</b>{TERIM_NOTU if b.terim else ""}</td>"
         f"<td>{e(b.aciklama)}</td><td>{e(b.oneri)}</td><td class='sag'>{b.adet}</td></tr>"
         for b in sorted(sonuc.bulgular, key=lambda b: (b.sayfa, b.paragraf)))
     uyarilar = "".join(f"<li>{e(u)}</li>" for u in d["uyarilar"])

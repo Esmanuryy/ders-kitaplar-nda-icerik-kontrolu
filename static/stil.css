@@ -425,6 +425,10 @@ textarea:focus { outline: none; border-color: var(--kirmizi); box-shadow: 0 0 0 
 .rozet { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 5px; text-transform: uppercase; letter-spacing: .04em; }
 .rozet.argo { background: var(--argo-zemin); color: var(--argo); } .rozet.yazim { background: var(--yazim-zemin); color: var(--yazim); }
 .rozet.nokta { background: var(--nokt-zemin); color: var(--nokt); }
+.rozet.terim { background: var(--zemin); color: var(--soluk); border: 1px dashed currentColor; text-transform: none; letter-spacing: 0; cursor: help; }
+.terim-not { font-size: .86rem; color: var(--soluk); margin-top: 6px; }
+.terim-not b { margin-right: 4px; }
+.terim-suzgec { display: flex; align-items: center; gap: 8px; margin: -6px 0 14px; font-size: .9rem; cursor: pointer; }
 .bulgu-govde { display: grid; grid-template-columns: minmax(140px, 1fr) 2.2fr; gap: 4px 20px; margin-top: 8px; }
 .kelime { font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; letter-spacing: -.01em; }
 .neden { margin-bottom: 4px; }
@@ -536,7 +540,7 @@ body.kilitli { overflow: hidden; }
   body { background: #fff; }
   body::before { display: none; }
   .ust { position: static; }
-  #denetle, #yeni-btn, .tema-btn, .indir, .arac, .daha, .bekle, .gosterici, .izin-btn, .bulgu-islem, .duzeltme, .bildirim-kutu, .sayfa-suzgec, #k-kapat, .k-sekmeler { display: none !important; }
+  #denetle, #yeni-btn, .tema-btn, .indir, .arac, .daha, .bekle, .gosterici, .izin-btn, .bulgu-islem, .duzeltme, .bildirim-kutu, .sayfa-suzgec, .terim-suzgec, #k-kapat, .k-sekmeler { display: none !important; }
   #sonuclar { margin-top: 0; }
   #sonuclar > * { animation: none !important; }
   .kart, .bulgu, .ozet div { break-inside: avoid; box-shadow: none; border-color: #bbb; }
