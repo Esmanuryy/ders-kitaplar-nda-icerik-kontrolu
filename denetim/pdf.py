@@ -49,8 +49,25 @@ ETKINLIK_RE = re.compile(
     r"^(?:\d+\.\s*)?ETK[İI]NL[İI]K\b"                          # 4. ETKİNLİK
     r"|^(?:\d+\.\s*)?Etkinlik\s*$"                              # Etkinlik (tek başına başlık)
     r"|^[a-zçğıöşüA-ZÇĞİÖŞÜ]\.[a-zçğıöşüA-ZÇĞİÖŞÜ]\.(?:\s|$|[A-ZÇĞİÖŞÜ])"   # a.a. / B.B. etkinlik maddeleri
-    r"|^(?:\d+\.\s*)?(?:Sıra Sizde|Ölçme ve Değerlendirme|Ölçme Değerlendirme|Değerlendirme Soruları|Haydi Uygulayalım|Uygulayalım)"
+    r"|^(?:\d+\.\s*)?(?:Tema\s+)?(?:Sıra Sizde|Konuya Başlarken|Ölçme ve Değerlendirme|Ölçme Değerlendirme|Değerlendirme Soruları|Haydi Uygulayalım|Uygulayalım)"
     r"|^(?:ÖZ DEĞERLENDİRME ÖLÇEĞİ|Öz Değerlendirme Ölçeği|Akran Değerlendirme Formu|[A-ZÇĞİÖŞÜ /]+ ÖZ DEĞERLENDİRME ÖLÇEĞİ)")
+
+
+ICINDEKILER_RE = re.compile(r"(?:\.{3,}|…{2,})\s*\d*\s*$|\t\s*\d+\s*$")
+
+# Bir önceki sayfadaki etkinlik bu sayfada sürüyor mu? Sayfa numaralı ya da madde işaretli bir yönergeyle başlıyorsa
+# ("5. Aşağıdaki bilgi kartlarını inceleyiniz.") etkinliğin devamıdır; yeni bir konu başlığına kadar atlanır.
+# Yalnızca sayısal kitaplarda uygulanır: sözel kitaplarda okuma öncesi sorulardan sonra denetlenmesi gereken
+# okuma metni gelir.
+UST_BILGI_RE = re.compile(r"\d+|\d+\.\s*(?:Tema|TEMA)\b(?:\s*[/|–-].*)?|[A-ZÇĞİÖŞÜ][a-zçğıöşü]+")   # 54, "1. Tema / Sayılar", "Yaşam"
+YONERGE_RE = re.compile(r"[a-zçğıöşü](?:ınız|iniz|unuz|ünüz)\b")              # yazınız, inceleyiniz, cevaplayınız
+KONU_BASLIGI_RE = re.compile(r"^\d+\.\d+\.?\s+\S")                            # 1.6. ORGANİK MOLEKÜLLER
+
+
+def etkinlik_devami_mi(satirlar) -> bool:
+    govde = [s[4].strip() for s in satirlar if not UST_BILGI_RE.fullmatch(s[4].strip())]
+    return bool(govde) and bool(MADDE_RE.match(govde[0]) or re.fullmatch(r"\d+[.)]", govde[0])) \
+        and bool(YONERGE_RE.search(" ".join(govde[:3])))
 
 
 # Sayısal derslerin (matematik, fizik, kimya, biyoloji) kitaplarında örnek çözümler ve alıştırmalar. Bunlar formül
@@ -65,6 +82,8 @@ KITAP_TURLERI = {"sozel": "Sözel ders", "sayisal": "Sayısal ders"}
 
 def calisma_basligi_mi(metin: str, sayisal: bool) -> bool:
     """Atlanacak bölümün (etkinlik, sayısal kitaplarda örnek ve alıştırma) başlığı mı?"""
+    if ICINDEKILER_RE.search(metin):                 # içindekiler satırı ("Ölçme ve Değerlendirme ......84")
+        return False
     return bool(ETKINLIK_RE.search(metin) or (sayisal and SAYISAL_CALISMA_RE.match(metin)))
 
 
@@ -184,10 +203,12 @@ def vurgulu_kelimeler(span, vurgulu) -> None:
         vurgulu.update(k.replace("I", "ı").replace("İ", "i").lower() for k in kelimeler)
 
 
-def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None) -> tuple[list[str], bool]:
+def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, devam=False) -> tuple[list[str], bool, bool]:
     """Sayfanın metnini okuma sırasıyla verir. Her satır, hemen üstünde ve aynı yatay konumda olan satırın
     devamı sayılır; böylece yan yana sütunlar karışmaz. Dikey ve yay biçimli süs yazıları alınmaz.
-    vurgulu verilirse sayfada italik ya da kalın yazılmış kelimeler bu kümeye eklenir."""
+    vurgulu verilirse sayfada italik ya da kalın yazılmış kelimeler bu kümeye eklenir.
+    devam: önceki sayfadaki etkinlik sayfa sonuna kadar sürüyordu; bu sayfa onun devamıysa yeni konu başlığına
+    kadar atlanır. Döndürür: (metinler, sayfada atlanan etkinlik var mı, etkinlik sayfa sonunda sürüyor mu)."""
     bayrak = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_LIGATURES & ~pymupdf.TEXT_PRESERVE_IMAGES
     normal, suslu, gorulen, atilan = [], [], [], []
     for blok in sayfa.get_text("dict", flags=bayrak)["blocks"]:
@@ -239,11 +260,16 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None) -> t
     satirlar.sort(key=lambda s: (round(s[1]), s[0]))
 
     # Etkinlik başlığı varsa, başlığın olduğu yerden sayfa sonuna kadar olan metin alınmaz.
-    etkinlik_y = None
+    etkinlik_y, suruyor = None, False
+    if etkinlik_atla and sayisal and devam and etkinlik_devami_mi(satirlar):
+        konu_y = next((s[1] for s in satirlar if KONU_BASLIGI_RE.match(s[4].strip())), None)
+        satirlar = [s for s in satirlar if konu_y is not None and s[1] >= konu_y - 3]
+        etkinlik_y, suruyor = 0, konu_y is None
     if etkinlik_atla:
-        etkinlik_y = next((s[1] for s in satirlar if calisma_basligi_mi(s[4].strip(), sayisal)), None)
-        if etkinlik_y is not None:
-            satirlar = [s for s in satirlar if s[1] < etkinlik_y - 3]
+        baslik_y = next((s[1] for s in satirlar if calisma_basligi_mi(s[4].strip(), sayisal)), None)
+        if baslik_y is not None:
+            satirlar = [s for s in satirlar if s[1] < baslik_y - 3]
+            etkinlik_y, suruyor = baslik_y, True
 
     parcalar = []
     for x0, y0, x1, y1, metin in satirlar:
@@ -272,7 +298,7 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None) -> t
         else:
             parcalar.append({"ilk": (round(y0), x0), "x0": x0, "y0": y0, "x1": x1, "y1": y1, "metin": metin})
     parcalar.sort(key=lambda p: p["ilk"])
-    return [p["metin"] for p in parcalar], etkinlik_y is not None
+    return [p["metin"] for p in parcalar], etkinlik_y is not None, suruyor
 
 
 def _yarim_kalmis(metin: str) -> bool:
@@ -323,9 +349,10 @@ def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sa
         ilk, son = aralik or (1, belge.page_count)
         ilk, son = max(1, ilk), min(belge.page_count, son)
         toplam = max(1, son - ilk + 1)
+        suruyor = False
         for sayfa_no in range(ilk, son + 1):
             sayfa = belge[sayfa_no - 1]
-            bloklar, etkinlik_var = sayfa_bloklari(sayfa, etkinlik_atla, sayisal, vurgulu)
+            bloklar, etkinlik_var, suruyor = sayfa_bloklari(sayfa, etkinlik_atla, sayisal, vurgulu, devam=suruyor)
             if etkinlik_var and atlanan is not None:
                 atlanan.append(sayfa_no)
             for blok in bloklar:

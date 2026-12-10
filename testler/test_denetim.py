@@ -189,6 +189,41 @@ class EtkinlikAtlama(unittest.TestCase):
         self.assertIn("Herkez", [b.kelime for b in hepsi.bulgular])
 
 
+    def test_olcme_degerlendirme_ve_konuya_baslarken_basliklari(self):
+        from denetim.pdf import calisma_basligi_mi
+        for baslik in ["1. Tema Ölçme ve Değerlendirme Soruları", "Tema Ölçme ve Değerlendirme Soruları",
+                       "Konuya Başlarken"]:
+            self.assertTrue(calisma_basligi_mi(baslik, True), baslik)
+        # İçindekiler satırı başlık sayılmaz
+        self.assertFalse(calisma_basligi_mi("1. Tema Ölçme ve Değerlendirme Soruları.............84", True))
+
+    def test_sonraki_sayfaya_tasan_etkinlik(self):
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "tasan.pdf"
+            belge = pymupdf.open()
+            sayfalar = [
+                [(60, "Hücre zarı canlıyı çevreden ayırır."), (120, "3. Etkinlik"), (150, "1. Malzemeleri hazırlayınız.")],
+                [(40, "Organizasyon"), (60, "2. Gözlemlerinizi tabloya yazınız: guzel bir deney oldu."),
+                 (200, "2.4. HÜCRE ZARI"), (230, "Zarda herkez için kanallar bulunur.")],
+                [(60, "3. Sonraki konuda öğrencilr deney yapar ve bulunuz kelimesi geçer.")],
+            ]
+            for satirlar in sayfalar:
+                sayfa = belge.new_page()
+                sayfa.insert_font(fontname="tr", fontfile="C:/Windows/Fonts/arial.ttf")
+                for y, satir in satirlar:
+                    sayfa.insert_text((50, y), satir, fontname="tr", fontsize=11)
+            belge.save(yol)
+            belge.close()
+            sayisal = D.pdf_denetle(yol, tdk_kullan=False, kitap_turu="sayisal")
+            sozel = D.pdf_denetle(yol, tdk_kullan=False, kitap_turu="sozel")
+        kelimeler = [b.kelime.lower() for b in sayisal.bulgular]
+        self.assertNotIn("guzel", kelimeler)               # 2. sayfa etkinliğin devamı: konu başlığına kadar atlanır
+        self.assertIn("herkez", kelimeler)                 # yeni konu başlığından sonrası denetlenir
+        self.assertIn("öğrencilr", kelimeler)              # yeni konudan sonraki sayfa etkinlik devamı sayılmaz
+        self.assertEqual(sayisal.etkinlik_sayfalari, [1, 2])
+        self.assertIn("guzel", [b.kelime.lower() for b in sozel.bulgular])   # sözel kitapta bu kural yok
+
+
 class KitapTuru(unittest.TestCase):
     def test_sayisal_kitapta_formul_hata_sayilmaz(self):
         metin = "Buna göre x ,y ve z sayıları için f(x) = 2x + 3 olur."
