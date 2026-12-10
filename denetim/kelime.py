@@ -3,6 +3,7 @@ Kriter 1 (argo) ve kriter 2 (yazım): metindeki her kelime tek tek incelenir. An
 yazılışı, sözlük kaydı ve TDK'deki etiketi kullanılır.
 """
 
+import itertools
 import re
 
 from .metin import (BIRIMLER, KAYNAKCA_RE, KELIME_RE, UZATMA_RE, BUYUK_HARF, adresleri_ort, baglam_al,
@@ -33,7 +34,9 @@ def yazim_onerileri(kucuk, sozluk, tdk) -> list[str]:
     # tek harfi değiştirip anlamsız ama sözlükte olan bir kelime önerebilir (keşiştir).
     yer_degisen = [c for c in harf_yeri_karisanlar(kucuk) if sozluk.dogru_yazilmis_mi(c)]
     # Eksik tek harf (birok -> birçok, zamalarında -> zamanlarında). Sözlük bunları her zaman önermiyor.
-    yer_degisen += [c for c in eksik_harfli_adaylar(kucuk) if sozluk.dogru_yazilmis_mi(c)][:2]
+    # Uzun kelimede yüzlerce aday olur; bunlar hızlı olan Hunspell sözlüğünde aranır (Zemberek'le her birini
+    # çözümlemek kitabın denetimini dakikalarca uzatıyordu) ve ilk iki doğru aday bulununca arama bırakılır.
+    yer_degisen += list(itertools.islice((c for c in eksik_harfli_adaylar(kucuk) if sozluk.sozlukte_var_mi(c)), 2))
     # Soru eki bitişik yazılmış: gelecekmisin -> gelecek misin, doğrumu -> doğru mu
     soru = re.fullmatch(r"(.{2,}?)(m[ıiuü](?:yım|yim|yum|yüm|sın|sin|sun|sün|yız|yiz|yuz|yüz|sınız|siniz|sunuz|sünüz|dır|dir|dur|dür)?)", kucuk)
     if soru and sozluk.dogru_yazilmis_mi(soru.group(1)):
@@ -275,18 +278,22 @@ def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=
 
         # Baş harfi kopmuş kelime parçası: "erçek" (süslü büyük G ayrı yazılmış), "şullarına" (ko-şullarına). Yalnızca
         # PDF'te olur: başına bir iki harf eklenince doğru bir kelime oluyorsa kelime satır ya da sütunda bölünmüştür.
-        if (pdf and not buyuk_baslar and not tamami_buyuk and len(kucuk) >= 3
-                and not sozluk.dogru_yazilmis_mi(kucuk)
-                and not any(sozluk.dogru_yazilmis_mi(t) for t in turkce_karakterli(kucuk))   # onemli -> önemli
-                and (any(sozluk.dogru_yazilmis_mi(h + kucuk) for h in TR_HARFLER)
-                     or any(sozluk.dogru_yazilmis_mi(u + s + kucuk) for u in UNSUZLER for s in UNLULER))):
-            continue                                                  # lenek (ge-lenek), şullar (ko-şullar)
+        # Bu kontrol pahalı olduğu için yalnızca bildirilecek kelimelerde, bildirmeden hemen önce yapılır.
+        def kopmus_parca_mi():
+            return (pdf and not buyuk_baslar and not tamami_buyuk and len(kucuk) >= 3
+                    and not sozluk.dogru_yazilmis_mi(kucuk)
+                    and not any(sozluk.dogru_yazilmis_mi(t) for t in turkce_karakterli(kucuk))   # onemli -> önemli
+                    and (any(sozluk.dogru_yazilmis_mi(h + kucuk) for h in TR_HARFLER)
+                         or any(sozluk.dogru_yazilmis_mi(u + s + kucuk) for u in UNSUZLER for s in UNLULER)))
+                                                                      # lenek (ge-lenek), şullar (ko-şullar)
 
         # ahmet, ankarada: özel isim küçük harfle yazılmış (kitablarını gibi yazım hatası da olabilir)
         # Yalnızca veri/ozel_isimler.txt listesindeki adlar için bildirilir; sözlükte özel isim olarak da geçen
         # sıradan kelimeler (grid, drone, mehir, yörük) hata sayılmaz.
         listede = kucuk in veri.ozel_isimler or any(a in veri.ozel_isimler for a in adaylar)
         if not tamami_buyuk and not buyuk_baslar and listede and sozluk.ozel_isim_mi(kucuk):
+            if kopmus_parca_mi():
+                continue
             oneriler = [sozluk.kesmesiz_ozel_isim(kucuk) or tr_buyuk_ilk(kucuk)]
             oneriler += yazim_onerileri(kucuk, sozluk, None if tdk_ulasilamadi else tdk)
             bulgu("YAZIM", govde, f"“{govde}” bir özel isme benziyor; özel isimler büyük harfle başlar. "
@@ -310,7 +317,7 @@ def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=
         # benziyorsa (guzel -> güzel, öğrencilr -> öğrenciler) bildirilir. Hiçbir kelimeye benzemeyen kelime terim,
         # eski kelime, yabancı ad ya da PDF'ten bozuk çıkmış bir parçadır; hata uydurulmaz.
         oneriler = [o for o in oneriler if yazim_hatasina_benzer(govde, o)]
-        if not oneriler:
+        if not oneriler or kopmus_parca_mi():
             continue
         if tamami_buyuk or (buyuk_baslar and not cumle_basi_mi(tarama, m.start())):
             # Cümle ortasında büyük harfli bilinmeyen kelime özel isim ya da kısaltma olabilir: yalnızca bilinen bir

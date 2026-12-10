@@ -48,12 +48,12 @@ class Sozluk:
         self.morfoloji = TurkishMorphology.create_with_defaults()
         self.hunspell = Dictionary.from_files(str(hunspell_yolu))
 
-    @lru_cache(maxsize=100000)
+    @lru_cache(maxsize=500000)
     def sozlukte_var_mi(self, kelime: str) -> bool:
         """Hunspell Türkçe sözlüğüne göre kelime doğru yazılmış mı? Şapkalı yazımlar şapkasız da aranır."""
         return self.hunspell.lookup(kelime) or self.hunspell.lookup(kelime.translate(SAPKASIZ))
 
-    @lru_cache(maxsize=100000)
+    @lru_cache(maxsize=500000)
     def cozumler(self, kelime: str) -> tuple:
         """Zemberek'in bildiği çözümlemeler: (madde, tür, alt tür, ayrıntılı çözüm)."""
         return tuple((a.item.lemma, str(a.item.primary_pos), str(a.item.secondary_pos), a.format_string())
