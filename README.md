@@ -141,7 +141,7 @@ docs/                   README ekran görüntüleri
 py -3.12 -m unittest discover -s testler -v
 py -3.12 olcum.py
 ```
-Testler hatalı cümlelerde hatanın bulunduğunu, doğru cümlelerde yanlış alarm çıkmadığını, PDF okumayı, kitap türünü, sayfa aralığını, PDF raporu ve "Bu hata değil" özelliğini kontrol eder. GitHub'a her gönderimde testler ve doğruluk ölçümü kendiliğinden çalışır (yukarıdaki "Testler" rozeti).
+Testler hatalı cümlelerde hatanın bulunduğunu, doğru cümlelerde yanlış alarm çıkmadığını, PDF okumayı, kitap türünü, sayfa aralığını, PDF raporu ve "Bu hata değil" özelliğini kontrol eder. `test_site.py` siteyi de dener: sayfanın açılması, metin ve PDF gönderme, hatalı dosya uyarıları, raporların inmesi, geçmiş ve TDK'ye ulaşılamaması. GitHub'a her gönderimde testler ve doğruluk ölçümü kendiliğinden çalışır (yukarıdaki "Testler" rozeti).
 
 ## Bilinen sınırlar
 
