@@ -361,6 +361,22 @@
     return l;
   }
 
+  // "14.398 kelime tarandı. 10 farklı hata bulundu…": taranan kelime, bulunan hata ve o an listede görünen hata sayısı
+  function taramaOzetiCiz(gorunen) {
+    const sayi = (x) => x.toLocaleString("tr-TR");
+    const d = sonuc.degerlendirme, toplam = sonuc.toplam_bulgu;
+    const yer = sonuc.kesildi ? d.hata : sonuc.bulgular.reduce((t, b) => t + b.adet, 0);
+    const p = $("#tarama-ozeti");
+    p.replaceChildren(el("b", null, sayi(d.kelime) + " kelime"), " tarandı. ");
+    if (!toplam) {
+      p.append("Hata bulunmadı.");
+    } else {
+      p.append(el("b", null, sayi(toplam) + " farklı hata"), " bulundu" + (yer > toplam ? ", bunlar toplam " + sayi(yer) + " yerde geçiyor. " : ". "),
+        "Şu anda ", el("b", null, gorunen === toplam ? "hepsi" : sayi(gorunen) + " tanesi"), " gösteriliyor.");
+    }
+    if (sonuc.etkinlik_sayfalari && sonuc.etkinlik_sayfalari.length) p.append(" Atlanan bölümlerdeki kelimeler bu sayıya dahil değildir.");
+  }
+
   function listeyiCiz(ekle = false) {
     const l = suzulmus(), liste = $("#liste");
     const once = ekle ? liste.children.length : 0;
@@ -381,6 +397,7 @@
         liste.append(kart);
       });
     }
+    taramaOzetiCiz(Math.min(l.length, gosterilen));
     $("#daha").classList.toggle("gizli", l.length <= gosterilen);
     $("#daha-btn").textContent = "Daha fazla göster (" + (l.length - gosterilen) + " bulgu daha)";
   }
@@ -415,13 +432,13 @@
 
     const ozet = $("#ozet");
     ozet.replaceChildren();
-    [["toplam", s.toplam_bulgu, "toplam bulgu"], ["argo", s.sayilar.ARGO, "argo / uygunsuz"],
+    [["taranan", s.degerlendirme.kelime, "taranan kelime"], ["toplam", s.toplam_bulgu, "farklı hata"], ["argo", s.sayilar.ARGO, "argo / uygunsuz"],
       ["yazim", s.sayilar.YAZIM, "yazım"], ["nokta", s.sayilar.NOKTALAMA, "noktalama"],
       ["ozel", s.ozel_isimler.length, "ayrılan özel isim"]].forEach(([sinif, sayi, ad]) => {
       const k = el("div", sinif), b = el("b", null, "0");
       k.append(b, el("span", null, ad));
       ozet.append(k);
-      say(b, sayi);
+      say(b, sayi, (x) => Math.round(x).toLocaleString("tr-TR"));
     });
 
     degerlendirmeyiCiz(s.degerlendirme);
@@ -477,8 +494,8 @@
     sonuc.bulgular.forEach((b) => { s[b.kriter] += 1; });
     sonuc.sayilar = s;
     sonuc.toplam_bulgu = sonuc.bulgular.length;
-    const ozet = document.querySelectorAll("#ozet b");
-    [sonuc.toplam_bulgu, s.ARGO, s.YAZIM, s.NOKTALAMA].forEach((x, i) => { if (ozet[i]) ozet[i].textContent = x; });
+    [["toplam", sonuc.toplam_bulgu], ["argo", s.ARGO], ["yazim", s.YAZIM], ["nokta", s.NOKTALAMA]]
+      .forEach(([sinif, x]) => { const b = $("#ozet ." + sinif + " b"); if (b) b.textContent = x.toLocaleString("tr-TR"); });
     filtreleriCiz();
     duzeltmeIlerlemesiCiz();
     terimSuzgeciCiz();

@@ -38,6 +38,7 @@ Hata türlerine göre ayrıntılı sonuç: [testler/olcum_sonucu.md](testler/olc
   - **Sayısal ders** (matematik, fizik, kimya, biyoloji…): formüller, işaretler ve değişkenler hata sayılmaz; örnek çözümler, uygulamalar ve alıştırmalar atlanır.
 - **Etkinlikleri atlama:** "1. ETKİNLİK", "Sıra Sizde", "Ölçme ve Değerlendirme" gibi bölümler atlanır; bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır.
 - **Sayfa aralığı:** Kitabın tamamı yerine yalnızca bir ünite (örneğin 20–45. sayfalar) denetlenebilir.
+- **Tarama özeti:** Kaç kelimenin tarandığı, kaç hata bulunduğu ve o an listede kaçının gösterildiği yazar; süzgeç ya da arama kullanılınca yenilenir.
 - **Hata tespit oranı ve değerlendirme:** 1000 kelimedeki hata, hatasız kelime oranı, 100 üzerinden puan ve "Çok iyi / İyi / Orta / Zayıf" değerlendirmesi.
 - **Sayfalara göre hata dağılımı:** Hataların hangi sayfalarda yoğunlaştığını gösteren grafik; çubuğa tıklayınca liste o sayfalara süzülür.
 - **Sayfa görüntüleyici:** Sayfa numarasına tıklanınca kitabın o sayfası açılır ve hatalı kelime sarıyla işaretlenir.

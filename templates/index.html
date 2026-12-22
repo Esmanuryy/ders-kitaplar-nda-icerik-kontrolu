@@ -49,14 +49,17 @@
           <label class="tur">
             <input type="radio" name="tur" value="sozel" required>
             <span class="tur-simge" aria-hidden="true">Aa</span>
-            <span class="tur-metin"><strong>Sözel ders</strong><small>Türkçe, tarih, coğrafya, hayat bilgisi, din kültürü</small></span>
+            <span class="tur-metin"><strong>Sözel ders</strong><small>Türkçe, tarih, coğrafya, hayat bilgisi, din kültürü</small>
+              <small class="tur-aciklama">Kitap çoğunlukla düz yazıysa bunu seçin. Bütün yazım ve noktalama kuralları uygulanır.</small></span>
           </label>
           <label class="tur">
             <input type="radio" name="tur" value="sayisal">
             <span class="tur-simge" aria-hidden="true">∑</span>
-            <span class="tur-metin"><strong>Sayısal ders</strong><small>Matematik, fizik, kimya, biyoloji. Formüller hata sayılmaz; örnek çözümler ve alıştırmalar atlanır.</small></span>
+            <span class="tur-metin"><strong>Sayısal ders</strong><small>Matematik, fizik, kimya, biyoloji</small>
+              <small class="tur-aciklama">Kitapta formül ve işlem varsa bunu seçin. Formüllü paragraflarda kelimeler denetlenir, noktalama denetlenmez. Örnek çözümler ve alıştırmalar atlanır.</small></span>
           </label>
         </div>
+        <p class="tur-neden"><strong>Neden soruyoruz?</strong> Site kitabın türünü kendisi anlamaz, siz seçersiniz. Formüllerdeki harf ve işaretler düz yazı kurallarına uymaz; “Sayısal” seçilince site bunları yanlışlıkla hata saymaz.</p>
         <p class="tur-uyari" id="tur-uyari">Kitap yükleyebilmek için önce kitap türünü seçin.</p>
       </fieldset>
 
@@ -176,7 +179,7 @@
           <div><dt>1000 kelimede hata</dt><dd id="deg-binde"></dd></div>
           <div><dt>Hatasız kelime</dt><dd id="deg-dogru"></dd></div>
           <div><dt>Sayfa başına hata</dt><dd id="deg-sayfa"></dd></div>
-          <div><dt>Denetlenen kelime</dt><dd id="deg-kelime"></dd></div>
+          <div><dt>Taranan kelime</dt><dd id="deg-kelime"></dd></div>
         </dl>
         <div class="tur-oran" id="deg-turler"></div>
         <ul class="deg-uyari" id="deg-uyarilar"></ul>
@@ -244,6 +247,7 @@
         <span id="sayfa-suzgec-yazi"></span>
         <button type="button" class="baglanti" id="sayfa-suzgec-kaldir">Tüm sayfaları göster</button>
       </div>
+      <p class="tarama-ozeti" id="tarama-ozeti"></p>
       <div class="liste" id="liste"></div>
       <div class="daha gizli" id="daha"><button class="btn ikincil" id="daha-btn" type="button">Daha fazla göster</button></div>
     </div>
