@@ -98,6 +98,7 @@ def sonucu_hazirla(is_id: str, sonuc) -> dict:
         "degerlendirme": degerlendir(sonuc),
         "pdf_rapor": pdf_rapor,
         "kitap_turu": KITAP_TURLERI[sonuc.kitap_turu],
+        "dil": "en" if sonuc.kitap_turu == "ingilizce" else "tr",
         "aralik": sonuc.aralik,
         "bulgular": [asdict(b) for b in sonuc.bulgular[:MAX_GOSTERILEN_BULGU]],
     }
@@ -169,7 +170,7 @@ def denetle_pdf():
     except ValueError as e:
         return hata(str(e))
     if tur not in KITAP_TURLERI:
-        return hata("Lütfen kitap türünü seçin (sözel ya da sayısal).")
+        return hata("Lütfen kitap türünü seçin (sözel, sayısal ya da İngilizce).")
     if not dosya or not dosya.filename:
         return hata("Lütfen bir PDF dosyası seçin.")
     if not dosya.filename.lower().endswith(".pdf"):
@@ -188,8 +189,11 @@ def denetle_pdf():
 @app.post("/izin")
 def izin_ekle():
     """Sonuçlardaki "Bu hata değil" düğmesi: kelime izinli kelimelere eklenir."""
-    kelime = str((request.get_json(silent=True) or {}).get("kelime", ""))
+    veri = request.get_json(silent=True) or {}
+    kelime = str(veri.get("kelime", ""))
     try:
+        if veri.get("dil") == "en":                      # İngilizce kelimeler ayrı dosyada tutulur
+            return jsonify({"kelime": DENETLEYICI.ingilizce.izinli_degistir(DENETLEYICI.veri_klasoru, kelime, True)})
         return jsonify({"kelime": DENETLEYICI.izinli_ekle(kelime)})
     except ValueError as e:
         return hata(str(e))
@@ -198,7 +202,13 @@ def izin_ekle():
 @app.post("/izin/sil")
 def izin_sil():
     """"Geri al": kelime izinli kelimelerden çıkarılır."""
-    kelime = str((request.get_json(silent=True) or {}).get("kelime", ""))
+    veri = request.get_json(silent=True) or {}
+    kelime = str(veri.get("kelime", ""))
+    if veri.get("dil") == "en":
+        try:
+            return jsonify({"kelime": DENETLEYICI.ingilizce.izinli_degistir(DENETLEYICI.veri_klasoru, kelime, False)})
+        except ValueError as e:
+            return hata(str(e))
     return jsonify({"kelime": DENETLEYICI.izinli_sil(kelime)})
 
 
@@ -212,7 +222,7 @@ def denetle_metin():
         return hata(f"Metin çok uzun (en fazla {MAX_METIN:,} karakter).".replace(",", "."))
     tur = str(veri.get("tur", ""))
     if tur not in KITAP_TURLERI:
-        return hata("Lütfen kitap türünü seçin (sözel ya da sayısal).")
+        return hata("Lütfen kitap türünü seçin (sözel, sayısal ya da İngilizce).")
     return is_baslat(tdk_kullan=bool(veri.get("tdk")), metin=metin, kitap_turu=tur)
 
 

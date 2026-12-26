@@ -1,0 +1,35 @@
+# İngilizce argo, kaba söz ve hakaretler. Her satıra bir kelime. # ile başlayan satırlar açıklamadır.
+# Çoğul -s ve iyelik 's kendiliğinden tanınır. Başka anlamı da olan kelimeler (hell, ass, loser) eklenmemiştir.
+stupid
+idiot
+idiotic
+moron
+dumbass
+imbecile
+jerk
+crap
+crappy
+damn
+damned
+bastard
+bitch
+shit
+shitty
+bullshit
+fuck
+fucking
+fucked
+fucker
+asshole
+arsehole
+dickhead
+prick
+slut
+whore
+piss
+pissed
+wanker
+scumbag
+douchebag
+retard
+retarded

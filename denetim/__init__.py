@@ -9,6 +9,7 @@ Modüller:
     kelime.py        Kriter 1 ve 2: argo ve yazım
     buyuk_kucuk.py   Büyük / küçük harf hataları
     noktalama.py     Kriter 3: noktalama ve tekrar
+    ingilizce.py     İngilizce ders kitapları (Türkçe kurallardan ayrı)
     ozel_isim.py     Özel isimleri ayırma
     rapor.py         Bulgu kaydı, CSV ve HTML rapor
     degerlendirme.py Hata oranı, kalite puanı ve yorum

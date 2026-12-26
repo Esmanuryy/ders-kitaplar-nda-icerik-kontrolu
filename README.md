@@ -36,6 +36,7 @@ Hata türlerine göre ayrıntılı sonuç: [testler/olcum_sonucu.md](testler/olc
 - **Kitap türü:** Kitap yüklenmeden önce seçilmesi zorunludur.
   - **Sözel ders** (Türkçe, tarih, coğrafya, hayat bilgisi…): bütün kurallar uygulanır.
   - **Sayısal ders** (matematik, fizik, kimya, biyoloji…): formüller, işaretler ve değişkenler hata sayılmaz; örnek çözümler, uygulamalar ve alıştırmalar atlanır.
+  - **İngilizce ders:** Türkçe kurallar ve TDK yerine İngilizce sözlük ve İngilizce kurallar kullanılır. Yazım hataları, büyük harf (Monday, English, I), a/an, noktalama ve argo denetlenir. Amerikan ve İngiliz yazımlarının ikisi de doğru sayılır; Türkçe paragraflar ve "Find the mistakes" gibi alıştırmalar atlanır.
 - **Etkinlikleri atlama:** "1. ETKİNLİK", "Sıra Sizde", "Ölçme ve Değerlendirme" gibi bölümler atlanır; bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır.
 - **Sayfa aralığı:** Kitabın tamamı yerine yalnızca bir ünite (örneğin 20–45. sayfalar) denetlenebilir.
 - **Tarama özeti:** Kaç kelimenin tarandığı, kaç hata bulunduğu ve o an listede kaçının gösterildiği yazar; süzgeç ya da arama kullanılınca yenilenir.
@@ -89,6 +90,7 @@ py -3.12 denetle.py kitap.pdf                 # TDK ile
 py -3.12 denetle.py kitap.pdf --cevrimdisi    # TDK'ye bağlanmadan
 py -3.12 denetle.py kitap.pdf --etkinlikleri-denetle   # etkinlik bölümlerini de denetle
 py -3.12 denetle.py kitap.pdf --tur sayisal   # matematik, fizik gibi sayısal ders kitabı
+py -3.12 denetle.py kitap.pdf --tur ingilizce # İngilizce ders kitabı
 ```
 Çıktı: `rapor.csv` ve `rapor.html`
 
@@ -119,6 +121,7 @@ denetim/                Denetim kodu
   buyuk_kucuk.py          Büyük / küçük harf hataları
   noktalama.py            Noktalama ve tekrar kuralları
   ozel_isim.py            Özel isimleri ayırma
+  ingilizce.py            İngilizce kitapların denetimi (Türkçe denetimden ayrı çalışır)
   degerlendirme.py        Hata oranı, puan ve değerlendirme
   sozluk.py               Zemberek ve Hunspell
   tdk.py                  TDK sözlük istemcisi (önbellekli)
@@ -129,6 +132,7 @@ veri/                   Kelime listeleri
   yaygin_yanlislar.txt    Sık yapılan yazım yanlışları (yanlış=doğru)
   ozel_isimler.txt        Büyük harfle başlaması gereken özel isimler
   izinli_kelimeler.txt    Sözlükte olmayan ama doğru kelimeler ("Bu hata değil" ile eklenenler dahil)
+  *_en.txt                İngilizce kitaplar için aynı listeler
 sozluk/                 Türkçe Hunspell sözlüğü
 templates/, static/     Sitenin sayfası, görünümü ve davranışı
 testler/                Otomatik testler ve doğruluk ölçümü metni
@@ -148,6 +152,7 @@ Testler hatalı cümlelerde hatanın bulunduğunu, doğru cümlelerde yanlış a
 
 - Her kelime kendi başına denetlenir; kelimeler birleştirilip anlam aranmaz. Bu yüzden anlam gerektiren hatalar ("bende geldim", "bir kaç" yerine "birkaç") ve başka geçerli bir kelimeye dönüşen yanlışlar bulunamaz.
 - Fazladan boşluklar hata sayılmaz.
+- İngilizce kitaplarda dil bilgisi (zamanlar, "she go" gibi özne-yüklem uyumu) denetlenmez; doğruluk oranları yalnızca Türkçe denetim için ölçülmüştür.
 - TDK kapalıyken eski Türkçe terimler (bodun, toygun) ve bazı bilimsel terimler sözlükte bulunmadığı için hata olarak çıkabilir. TDK açıkken bu durum azalır; "Bu hata değil" düğmesiyle de listeye eklenebilir.
 - Sayısal kitaplarda "ÖRNEK" ya da "Uygulama" başlığından sonra sayfanın kalanı atlanır; bölümün nerede bittiği anlaşılamaz.
 - Metni PDF'ten bozuk çıkan paragraflar denetlenmez; site bu sayfaları ayrıca bildirir.
@@ -157,6 +162,7 @@ Testler hatalı cümlelerde hatanın bulunduğunu, doğru cümlelerde yanlış a
 
 ## Kaynaklar
 
+- İngilizce Hunspell sözlüğü (en_US): [spylls](https://github.com/zverok/spylls) paketiyle gelir
 - Türkçe Hunspell sözlüğü: [tdd-ai/hunspell-tr](https://github.com/tdd-ai/hunspell-tr) (MPL-2.0, `sozluk/LICENSE`)
 - Argo listesinin bir bölümü: [ooguz/turkce-kufur-karaliste](https://github.com/ooguz/turkce-kufur-karaliste) (CC BY-SA 4.0)
 - Zemberek (zemberek-python), PyMuPDF, spylls, Flask, TDK sözlük servisi (sozluk.gov.tr)

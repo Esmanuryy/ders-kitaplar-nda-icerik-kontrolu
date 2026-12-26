@@ -13,12 +13,19 @@
     ulasilamadi: ["dikkat", "TDK'ye ulaşılamadı. Denetim bilgisayardaki sözlük ve listelerle yapıldı."],
     beklenmeyen: ["dikkat", "TDK'den beklenmeyen cevaplar geldi. Denetim bilgisayardaki sözlük ve listelerle yapıldı."],
     kapali: ["bilgi", "TDK kapalıydı. Denetim bilgisayardaki sözlük ve listelerle yapıldı."],
+    ingilizce: ["bilgi", "İngilizce sözlük kullanıldı. Amerikan ve İngiliz yazımlarının ikisi de doğru sayılır. Dil bilgisi denetlenmez."],
+    ingilizce_kismen: ["bilgi", "İngilizce sözlük kullanıldı. Amerikan ve İngiliz yazımlarının ikisi de doğru sayılır. Türkçe paragraflar atlandı, dil bilgisi denetlenmez."],
+    ingilizce_degil: ["dikkat", "Bu kitabın çoğu İngilizce değil. Türkçe paragraflar denetlenmedi. Kitap Türkçeyse “Sözel” ya da “Sayısal” seçip yeniden deneyin."],
   };
   const ORNEK_METIN =
     "Bu konu çok guzel anlatılmış. Herkez sınava hazırlandı ve yanlız kalmadı.\n\n" +
     "Biz Ankarada yaşıyoruz.Sonra okula gittik. Kalem,silgi, ve defter aldık..\n\n" +
     "Bu konuyu anladın mı. Öğrenciler kütüphanede uzun süre ders çalıştılar\n\n" +
     "Bu salak şaka herkesi güldürdü!! Newton'un yasaları ve Pisagor bağıntısı çok önemlidir. Pisagor bir matematikçidir.";
+  const ORNEK_METIN_EN =
+    "My freind Ayşe lives in ankara and she dont like tea. He is a engineer, and i think it is an useful job.\n\n" +
+    "Yesterday we went to the the park.We played football ,and it was fun!! Where is your book.\n\n" +
+    "We have an English lesson every monday. This is a stupid idea. My favourite colour is grey.";
   const SAYFA_BOYUTU = 50;
 
   let pdfDosya = null, sonuc = null, filtre = "HEPSI", arama = "", siralama = "sayfa", gosterilen = SAYFA_BOYUTU;
@@ -75,6 +82,7 @@
     $("#yukle").classList.toggle("kapali", !tur);
     $("#yukle").setAttribute("aria-disabled", String(!tur));
     $("#tur-uyari").classList.toggle("gizli", !!tur);
+    $("#tdk-secenek").classList.toggle("gizli", tur === "ingilizce");       // TDK yalnızca Türkçe kelimeleri bilir
     const kitapHazir = pdfSekmesi() ? !!pdfDosya : $("#metin-girdi").value.trim().length >= 3;
     $("#denetle-btn").disabled = !tur || !kitapHazir;
     $("#adim-tur").classList.toggle("tamam", !!tur);           // tamamlanan adımda numara yerine onay işareti
@@ -84,7 +92,7 @@
   function dosyaSec(dosya) {
     hataGizle();
     if (dosya && !kitapTuru()) {
-      hataGoster("PDF yüklemeden önce kitap türünü seçin (sözel ya da sayısal).");
+      hataGoster("PDF yüklemeden önce kitap türünü seçin (sözel, sayısal ya da İngilizce).");
       $(".tur-sec").scrollIntoView({ behavior: "smooth", block: "center" });
       dosya = null;
     }
@@ -108,6 +116,7 @@
     if (acik) {
       document.querySelectorAll("#asamalar li").forEach((li) => li.classList.remove("bitti", "simdi"));
       $("#asamalar").classList.toggle("gizli", !pdfSekmesi());   // yapıştırılan metin çok hızlı biter
+      $('#asamalar [data-asama="tdk"]').classList.toggle("gizli", kitapTuru() === "ingilizce");
       const bas = Date.now();
       ilerleme("Hazırlanıyor…", 0);
       $("#bekle-sure").textContent = "0 sn";
@@ -224,11 +233,12 @@
   // Yalnızca tek ve kesin bir düzeltme varsa gösterilir (birkaç aday varsa hangisi olduğu bilinemez).
   function duzeltilmisHali(b) {
     let yeni = null;
+    const dil = sonuc.dil || "tr";                          // İngilizcede i büyüyünce I olur, Türkçede İ
     if (b.kriter === "NOKTALAMA" && b.oneri.startsWith("Doğrusu: «")) yeni = b.oneri.slice(10).replace(/»$/, "");
     else if (b.kriter === "YAZIM" && b.oneri.trim() && !/[.;,:]/.test(b.oneri)) {
       yeni = b.oneri.trim();
-      if (b.kelime === b.kelime.toLocaleUpperCase("tr") && b.kelime.length > 1) yeni = yeni.toLocaleUpperCase("tr");
-      else if (b.kelime[0] !== b.kelime[0].toLocaleLowerCase("tr")) yeni = yeni[0].toLocaleUpperCase("tr") + yeni.slice(1);
+      if (b.kelime === b.kelime.toLocaleUpperCase(dil) && b.kelime.length > 1) yeni = yeni.toLocaleUpperCase(dil);
+      else if (b.kelime[0] !== b.kelime[0].toLocaleLowerCase(dil)) yeni = yeni[0].toLocaleUpperCase(dil) + yeni.slice(1);
     }
     if (!yeni || !b.baglam) return null;
     const i = b.baglam.toLocaleLowerCase("tr").indexOf(b.kelime.toLocaleLowerCase("tr"));
@@ -454,7 +464,7 @@
         + s.etkinlik_sayfalari.join(", ") + ".");
     }
     if (s.okunamayan_sayfalar.length) {
-      bildirim("dikkat", "Şu sayfalarda bazı paragrafların metni PDF'ten bozuk çıktı ya da Türkçe değil; bu paragraflar denetlenmedi: sayfa "
+      bildirim("dikkat", "Şu sayfalarda bazı paragrafların metni PDF'ten bozuk çıktı ya da " + (s.dil === "en" ? "İngilizce" : "Türkçe") + " değil; bu paragraflar denetlenmedi: sayfa "
         + s.okunamayan_sayfalar.join(", ") + ".");
     }
     if (s.kesildi) bildirim("dikkat", "Ekranda ilk " + s.bulgular.length + " bulgu gösteriliyor; hepsi indirilen raporda var.");
@@ -512,7 +522,7 @@
   async function hataDegil(b, kart, dugme) {
     dugme.disabled = true;
     try {
-      const { kelime } = await postJson("/izin", { kelime: b.kelime });
+      const { kelime } = await postJson("/izin", { kelime: b.kelime, dil: sonuc.dil });
       const ayni = (x) => x.kriter === "YAZIM" && x.kelime.toLocaleLowerCase("tr") === b.kelime.toLocaleLowerCase("tr");
       const kaldirilan = sonuc.bulgular.filter(ayni);
       sonuc.bulgular = sonuc.bulgular.filter((x) => !ayni(x));
@@ -521,7 +531,7 @@
       sayilariYenile();
       listeyiCiz();
       toast("“" + kelime + "” izinli kelimelere eklendi. Bir daha hata sayılmayacak.", "Geri al", async () => {
-        await postJson("/izin/sil", { kelime });
+        await postJson("/izin/sil", { kelime, dil: sonuc.dil });
         sonuc.bulgular = sonuc.bulgular.concat(kaldirilan);
         sayilariYenile();
         listeyiCiz();
@@ -870,7 +880,7 @@
   ["dragleave", "drop"].forEach((t) => yukle.addEventListener(t, (e) => { e.preventDefault(); yukle.classList.remove("surukle"); }));
   yukle.addEventListener("drop", (e) => dosyaSec(e.dataTransfer.files[0]));
   $("#metin-girdi").addEventListener("input", dugmeDurumu);
-  $("#ornek-btn").addEventListener("click", () => { $("#metin-girdi").value = ORNEK_METIN; dugmeDurumu(); });
+  $("#ornek-btn").addEventListener("click", () => { $("#metin-girdi").value = kitapTuru() === "ingilizce" ? ORNEK_METIN_EN : ORNEK_METIN; dugmeDurumu(); });
   $("#denetle-btn").addEventListener("click", denetle);
   $("#sayfa-suzgec-kaldir").addEventListener("click", () => {
     sayfaAraligi = null;

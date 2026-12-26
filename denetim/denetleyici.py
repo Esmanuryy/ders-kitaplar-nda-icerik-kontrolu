@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .buyuk_kucuk import harf_hatalari_bul
+from .ingilizce import IngilizceDenetim
 from .kelime import BUYUK_DENETIM_UZUNLUK, kelimeleri_denetle, tdk_adaylari
 from .metin import HARFLER, KELIME_RE, KOD_RE, adresleri_ort, kelime_govdesi, tr_kucuk
 from .noktalama import noktalama_bul
@@ -51,9 +52,9 @@ class Sonuc:
     etkinlik_sayfalari: list = field(default_factory=list)   # etkinlik bölümü atlanan sayfalar
     sayfa_sayisi: int = 0
     paragraf_sayisi: int = 0
-    tdk_durum: str = "kapali"    # kullanildi / kismen / ulasilamadi / beklenmeyen / kapali
+    tdk_durum: str = "kapali"    # kullanildi / kismen / ulasilamadi / beklenmeyen / kapali / ingilizce...
     sure: float = 0.0
-    kitap_turu: str = "sozel"    # sozel / sayisal
+    kitap_turu: str = "sozel"    # sozel / sayisal / ingilizce
     kelime_sayisi: int = 0       # denetlenen kelime sayısı (hata oranı için)
     aralik: tuple = None         # yalnızca bir sayfa aralığı denetlendiyse (ilk, son)
 
@@ -75,6 +76,13 @@ class Denetleyici:
             izinli_kokler=tuple(liste_oku(veri_klasoru / "izinli_kelimeler.txt")),
         )
         self._izin_kilidi = threading.Lock()
+        self._ingilizce = None        # İngilizce sözlük yalnızca İngilizce kitap denetlenince yüklenir
+
+    @property
+    def ingilizce(self) -> IngilizceDenetim:
+        if self._ingilizce is None:
+            self._ingilizce = IngilizceDenetim(self.veri_klasoru, self.sozluk)
+        return self._ingilizce
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -205,6 +213,20 @@ class Denetleyici:
         return bilinmeyen / len(kelimeler) >= OKUNAMAZ_ORANI
 
     # ------------------------------------------------------------------
+    def ingilizce_denetle(self, paragraflar, dosya_adi, ilerleme=None, pdf_metni=True, vurgulu=frozenset(),
+                          etkinlik_atla=False) -> Sonuc:
+        """İngilizce ders kitabı: Türkçe kurallar ve TDK yerine ingilizce.py kullanılır."""
+        basla = time.time()
+        paragraflar = list(paragraflar)
+        sonuc = Sonuc(dosya_adi, sayfa_sayisi=len({p[0] for p in paragraflar}), paragraf_sayisi=len(paragraflar),
+                      kitap_turu="ingilizce")
+        ham = self.ingilizce.denetle(paragraflar, sonuc, self.veri_klasoru, ilerleme or (lambda asama, yuzde: None),
+                                     pdf_metni, etkinlik_atla)
+        sonuc.bulgular = bulgulari_birlestir(ham)
+        terimleri_isaretle(sonuc.bulgular, vurgulu)
+        sonuc.sure = round(time.time() - basla, 1)
+        return sonuc
+
     def tdk_hazirla(self, paragraflar, ilerleme=None):
         """Kitaptaki kelimeleri TDK'ye toplu sorar. Döndürür: (denetimde kullanılacak TDK nesnesi ya da None, durum)."""
         gercek = TDK(self.veri_klasoru / "tdk_onbellek.json")
@@ -228,6 +250,8 @@ class Denetleyici:
         vurgulu: kitapta italik ya da kalın yazılmış kelimeler (terim olabilecekleri işaretlemek için)."""
         if kitap_turu not in KITAP_TURLERI:
             raise ValueError(f"Bilinmeyen kitap türü: {kitap_turu}")
+        if kitap_turu == "ingilizce":
+            return self.ingilizce_denetle(paragraflar, dosya_adi, ilerleme, pdf_metni, vurgulu)
         sayisal = kitap_turu == "sayisal"
         basla = time.time()
         ilerleme = ilerleme or (lambda asama, yuzde: None)
@@ -273,6 +297,13 @@ class Denetleyici:
         Sayısal kitaplarda örnek çözümler, uygulamalar ve alıştırmalar da atlanır."""
         ilerleme = ilerleme or (lambda asama, yuzde: None)
         atlanan, vurgulu = [], set()
+        if kitap_turu == "ingilizce":                    # etkinlik başlıkları Türkçe değildir; ingilizce.py kendisi atlar
+            paragraflar = list(pdf_paragraflari(str(yol), lambda s, t: ilerleme(
+                f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(55 * s / t)), aralik=aralik, vurgulu=vurgulu))
+            sonuc = self.ingilizce_denetle(paragraflar, dosya_adi or Path(yol).name, ilerleme, True, frozenset(vurgulu),
+                                           etkinlik_atla)
+            sonuc.aralik = aralik
+            return sonuc
         paragraflar = list(pdf_paragraflari(str(yol), lambda s, t: ilerleme(
             f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(18 * s / t)), etkinlik_atla, atlanan,
             kitap_turu == "sayisal", aralik, vurgulu))

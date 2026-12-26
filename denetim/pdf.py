@@ -77,7 +77,8 @@ SAYISAL_CALISMA_RE = re.compile(
     r"|ÇÖZÜM|Çözüm|PROBLEM|Problem)\s*:?\s*$")
 
 # Kitap türleri. Sözel: Türkçe, tarih, coğrafya, hayat bilgisi... Sayısal: matematik, fizik, kimya, biyoloji...
-KITAP_TURLERI = {"sozel": "Sözel ders", "sayisal": "Sayısal ders"}
+# İngilizce: Türkçe kurallar yerine ingilizce.py çalışır.
+KITAP_TURLERI = {"sozel": "Sözel ders", "sayisal": "Sayısal ders", "ingilizce": "İngilizce ders"}
 
 
 def calisma_basligi_mi(metin: str, sayisal: bool) -> bool:

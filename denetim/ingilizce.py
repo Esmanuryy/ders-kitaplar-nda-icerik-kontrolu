@@ -1,0 +1,385 @@
+"""
+İngilizce ders kitaplarının denetimi. Kitap türü "ingilizce" seçilince Türkçe kuralların yerine bu dosya çalışır;
+Türkçe denetimin hiçbir parçasını değiştirmez.
+
+Sözlük: spylls paketiyle gelen Hunspell İngilizce (en_US) sözlüğü. İngiltere yazımları (colour, travelled, centre)
+bu sözlükte olmadığı için ayrıca tanınır; Amerikan ve İngiliz yazımlarının ikisi de doğru sayılır.
+Kelime listeleri: veri/argo_listesi_en.txt, yaygin_yanlislar_en.txt, ek_kelimeler_en.txt, izinli_kelimeler_en.txt
+
+Türkçe denetimdeki ilke burada da geçerlidir: program emin olmadığı yeri hata saymaz. Dil bilgisi (zamanlar, özne-yüklem
+uyumu) denetlenmez.
+"""
+
+import itertools
+import re
+import threading
+from collections import Counter
+from functools import lru_cache
+from pathlib import Path
+
+import spylls
+from spylls.hunspell import Dictionary
+
+from .metin import (BIRIMLER, HARFLER, KELIME_RE, KOD_RE, ROMA_RAKAMI_RE, UZATMA_RE, adresleri_ort, baglam_al,
+                    cumle_basi_mi, kelime_parcasi, tr_kucuk)
+from .noktalama import dogrusu, cevre, harf_harf_yazilmis
+from .pdf import BOLUNME, MATEMATIK, SUSLU
+from .rapor import Bulgu
+
+SOZLUK_YOLU = Path(spylls.__file__).parent / "hunspell" / "data" / "en" / "en_US"
+IZINLI_DOSYASI = "izinli_kelimeler_en.txt"
+IZIN_RE = re.compile(r"[a-z]+(?:'[a-z]+)?(?: [a-z]+)?")          # "wordwall", "a apple"
+TURKCE_HARF_RE = re.compile(r"[çğıöşüÇĞİÖŞÜâîûÂÎÛ]")
+# Kelimelerinin bu kadarı İngilizce sözlükte olmayan paragraf İngilizce değildir ya da PDF'ten bozuk çıkmıştır.
+YABANCI_ORANI = 0.35
+
+# --- İngiltere yazımları: (kalıp, Amerikan yazımı). Çevrilen kelime sözlükte varsa yazım doğrudur. ---
+_OUR = ("col|fav|hon|lab|neighb|behavi|flav|hum|harb|rum|arm|vap|od|parl|rig|vig|sav|endeav|splend|tum|cand|clam|glam"
+        "|ard|ferv|savi|val|ranc|demean")
+INGILTERE = [(re.compile(k), y) for k, y in [
+    (rf"({_OUR})our", r"\1or"),                                          # colour, favourite, neighbours
+    (r"(?<=[a-z]{3})is(e|ed|es|er|ers|ing|ation|ations|able)$", r"iz\1"),  # organise, organisation
+    (r"(?<=[a-z]{2})ys(e|ed|es|er|ing)$", r"yz\1"),                      # analyse
+    (r"(cent|met|lit|theat|fib|calib|somb|spect|lust|meag|mit)re", r"\1er"),   # centre, kilometres
+    (r"(catal|dial|anal|monol|prol|epil)ogue", r"\1og"),
+    (r"(def|off|lic)ence", r"\1ense"), (r"practis", "practic"),
+    (r"^grey", "gray"), (r"^(car|motor|bi)?tyre", "tire"), (r"^cheque", "check"), (r"^programme", "program"),
+    (r"^plough", "plow"), (r"^pyjama", "pajama"), (r"^aeroplane", "airplane"), (r"^jewellery", "jewelry"),
+    (r"^moustache", "mustache"), (r"^sceptic", "skeptic"), (r"^storey", "story"), (r"^yoghurt", "yogurt"),
+    (r"^(learn|spell|dream|burn|lean|spoil|smel|spil)t$", r"\1ed"), (r"^(en|ful)rol", r"\1roll"),
+    (r"^(ful|skil|wil)ful", r"\1lful"), (r"^fulfil", "fulfill"), (r"^cosy", "cozy"), (r"^mould", "mold"),
+    (r"^(encyclop|arch|medi|p|an|leuk)ae", r"\1e"), (r"manoeuvr", "maneuver"), (r"^aluminium", "aluminum"),
+]]
+CIFT_L_RE = re.compile(r"^([a-z]*[^aeiou][aeiou]l)l(ed|ing|er|ers|ings|or|ors|ous)$")   # travelled -> travel
+
+# --- a / an: yazıya göre değil, okunuşa göre seçilir ---
+UNLU_AMA_A = re.compile(r"^(?:uni(?!n|m)|use|usu|uti|ut[eo]p|uk|ur[aieo]|ub|eu|ew|one(?:$|-|s)|once|ufo|oui)")
+UNSUZ_AMA_AN = re.compile(r"^(?:hour|honest|honou?r|heir)")
+
+HAFTA_AY = frozenset("""monday tuesday wednesday thursday friday saturday sunday january february april june july
+    october november december september""".split())
+# Noktadan sonra küçük harf gelebilen kısaltmalar
+KISALTMALAR_EN = frozenset("etc vs mr mrs ms dr prof st no vol pp fig ex approx dept govt jr sr min max tel eg ie sb sth adj adv inc co ltd".split())
+# Arka arkaya iki kez yazılması anlamlı olmayan kelimeler ("that that", "had had", "very very" doğru olabilir)
+TEKRAR_OLMAZ = frozenset("the a an and or but of to at for from with my your his their our its are was were this he she we they i".split())
+
+KURALLAR_EN = [
+    (re.compile(r"(?:(?<=[A-Za-z]{2})|(?<=[A-Za-z] )),(?=[A-Za-z])|(?<=[A-Za-z]);(?=[A-Za-z])"
+                r"|(?<=[A-Za-z]{2})[!?](?=[A-Za-z])|(?<=[a-z]{2}):(?=[A-Za-z]{2})"),
+     "İngilizcede virgül, noktalı virgül, iki nokta, soru ve ünlem işaretinden sonra bir boşluk bırakılır.",
+     lambda s: s + " "),
+    (re.compile(r"(?<=[a-z]{2})\.(?=[A-Z][a-z]*\b(?!\.))"),
+     "Cümle sonundaki noktadan sonra bir boşluk bırakılır.",
+     lambda s: ". "),
+    (re.compile(r"(?<=[A-Za-z])\.\.(?![.…\s_]*[._…])"),
+     "İki nokta yan yana kullanılmaz. Ya tek nokta ya da üç nokta (…) kullanılır.",
+     lambda s: "."),
+    (re.compile(r"(?<=[A-Za-z]),[,;:.](?!\.)|(?<=[A-Za-z])[;:][,;:.](?!\.)"),
+     "İki noktalama işareti yan yana kullanılmış; biri fazladır.",
+     lambda s: s[-1] if s[-1] == "." else s[0]),
+    (re.compile(r"(?<=[A-Za-z])(?:!{2,}|\?{2,})"),
+     "Ders kitabı dilinde ünlem ya da soru işareti tek kullanılır.",
+     lambda s: s[0]),
+]
+# Soru cümlesi: "Where is he.", "Do you like it." Yalnızca kesin kalıplar aranır ("When I was a child." soru değildir).
+SORU_RE = re.compile(
+    r"(?:^|(?<=[.!?] ))(?:(?:What|Where|Why|Who|How|When) (?:is|are|was|were|do|does|did|can|will) (?:you|he|she|it|we|they|your|his|her|the)\b"
+    r"|(?:Does|Did|Is|Are|Was|Were|Can|Could|Will|Would) (?:you|he|she|it|we|they)\b|Do (?:you|we|they)\b)[^.?!,;:…\"“”_]*\.(?=\s|$)")
+FIIL_RE = re.compile(r"\b(?:is|are|was|were|am|has|have|had|do|does|did|can|could|will|would|should|must|went|goes|likes?|wants?)\b")
+# Bilerek yanlış yazılmış alıştırmaların yönergesi. Bu yönergeden sonra sayfanın kalanı atlanır.
+YANLIS_BUL_RE = re.compile(
+    r"\b(?:find|correct|spot|underline|circle|fix|edit)\b[^.?!]{0,40}\b(?:mistakes?|errors?)\b"
+    r"|\bcorrect the (?:\w+ )?(?:sentences?|words?|spellings?)\b|\b(?:unscramble|jumbled|scrambled)\b"
+    r"|\b(?:put|add|write)\b[^.?!]{0,30}\b(?:punctuation|capital letters?)\b|\bput the (?:letters|words)\b[^.?!]{0,30}\border\b", re.I)
+
+
+def liste_oku_en(yol: Path) -> frozenset:
+    """Her satırda bir kelime. Türkçe listelerden farkı: büyük I, i olur (Türkçede ı)."""
+    if not yol.exists():
+        return frozenset()
+    return frozenset(s.strip().lower() for s in yol.read_text(encoding="utf-8").splitlines()
+                     if s.strip() and not s.strip().startswith("#"))
+
+
+def duz(kelime: str) -> str:
+    """Kıvrık kesme işareti düz yazılır; büyük puntolu başlıklarda PDF okuyucunun koyduğu İ, I olur."""
+    return kelime.replace("’", "'").replace("İ", "I")
+
+
+def buyukluk_uydur(ornek: str, oneri: str) -> str:
+    if len(ornek) > 1 and ornek.isupper():
+        return oneri.upper()
+    return oneri[:1].upper() + oneri[1:] if ornek[:1].isupper() else oneri
+
+
+class IngilizceDenetim:
+    """İngilizce sözlük ve kurallar. turkce: Türkçe sözlük (kitapta geçen Türkçe kelime ve adları tanımak için)."""
+
+    def __init__(self, veri_klasoru: Path, turkce):
+        self.sozluk = Dictionary.from_files(str(SOZLUK_YOLU))
+        self.turkce = turkce
+        self.argo = liste_oku_en(veri_klasoru / "argo_listesi_en.txt")
+        self.ek = liste_oku_en(veri_klasoru / "ek_kelimeler_en.txt")
+        self.yanlislar = dict(s.split("=", 1) for s in liste_oku_en(veri_klasoru / "yaygin_yanlislar_en.txt") if "=" in s)
+        self._kilit = threading.Lock()
+
+    # ---- "Bu hata değil" -------------------------------------------------------------------------------
+    @staticmethod
+    def izin_kelimesi(kelime: str) -> str:
+        k = duz(kelime.strip()).lower()
+        return k if 2 <= len(k) <= 40 and IZIN_RE.fullmatch(k) else ""
+
+    def izinli_degistir(self, veri_klasoru: Path, kelime: str, ekle: bool) -> str:
+        k = self.izin_kelimesi(kelime)
+        if not k:
+            raise ValueError("Bu kelime izinli listeye eklenemez.")
+        yol = veri_klasoru / IZINLI_DOSYASI
+        with self._kilit:
+            kelimeler = set(liste_oku_en(yol))
+            (kelimeler.add if ekle else kelimeler.discard)(k)
+            yol.write_text("# İngilizce kitaplarda \"Bu hata değil\" ile eklenen kelimeler\n"
+                           + "".join(f"{x}\n" for x in sorted(kelimeler)), encoding="utf-8")
+        return k
+
+    # ---- Sözlük -----------------------------------------------------------------------------------------
+    @lru_cache(maxsize=200000)
+    def dogru_mu(self, k: str) -> bool:
+        """Küçük harfli kelime Amerikan ya da İngiliz yazımıyla doğru mu? (Monday gibi adlar küçük harfle doğru değildir)"""
+        if k in self.ek or self.sozluk.lookup(k):
+            return True
+        if k.endswith("'s"):                                      # iyelik: neighbour's
+            return self.dogru_mu(k[:-2])
+        if any(y != k and self.sozluk.lookup(y) for y in (kural.sub(yeni, k) for kural, yeni in INGILTERE)):
+            return True
+        m = CIFT_L_RE.match(k)
+        return bool(m and self.sozluk.lookup(m.group(1)))
+
+    def ad_mi(self, k: str) -> bool:
+        """Yalnızca büyük harfle yazılınca doğru olan kelime: Monday, English, London."""
+        return not self.dogru_mu(k) and self.sozluk.lookup(k[:1].upper() + k[1:])
+
+    @lru_cache(maxsize=20000)
+    def turkce_mi(self, kelime: str) -> bool:
+        """Kitapta geçen Türkçe kelime ya da ad: simit, Ayşe, Mehmet."""
+        k = tr_kucuk(kelime)
+        # Büyük başlıklarda PDF okuyucu İngilizce I yerine de İ koyabilir; tek başına İ, kelimenin Türkçe olduğunu göstermez.
+        if TURKCE_HARF_RE.search(kelime.replace("İ", "")) or kelime[0] == "İ" and not kelime.isupper():
+            return True
+        return self.turkce.sozlukte_var_mi(k) or (kelime[0].isupper() and self.turkce.gecerli_mi(k))
+
+    @lru_cache(maxsize=20000)
+    def oneriler(self, k: str) -> tuple:
+        """En yakın en fazla üç doğru yazılış. Tek harf hatası olan adaylar öne alınır; uzak adaylar verilmez."""
+        adaylar = [duz(a) for a in itertools.islice(self.sozluk.suggest(k), 8)]
+        adaylar = [a for a in dict.fromkeys(adaylar) if "-" not in a and all(len(p) > 1 for p in a.split())]
+        uzaklik = {a: harf_farki(k, a.lower()) for a in adaylar}
+        yakin = [a for a in adaylar if uzaklik[a] <= (1 if len(k) <= 4 else 2)]
+        tek = [a for a in yakin if not re.search(r"[ ']", a)]          # "tomato's", "help full" ancak başka aday yoksa verilir
+        return tuple(sorted(tek or yakin, key=lambda a: (uzaklik[a], a[0].lower() != k[0], a[-1] != k[-1]))[:3])
+
+    # ---- Paragrafın dili ----------------------------------------------------------------------------------
+    def dil(self, metin: str) -> str:
+        """ "en", "tr" (Türkçe açıklama, İstiklâl Marşı...) ya da "bozuk"."""
+        kelimeler = [duz(k) for k in KELIME_RE.findall(adresleri_ort(metin)) if len(k) >= 2]
+        if len(kelimeler) < 3:
+            return "en"
+        bilinmeyen = [k for k in kelimeler if not self.dogru_mu(k.lower()) and not self.ad_mi(k.lower())]
+        if len(bilinmeyen) / len(kelimeler) < YABANCI_ORANI:
+            return "en"
+        turkce = sum(1 for k in bilinmeyen if self.turkce_mi(k))
+        if turkce * 2 >= len(bilinmeyen):
+            return "tr"
+        return "bozuk" if len(kelimeler) >= 8 else "en"
+
+    # ---- Kelime denetimi ----------------------------------------------------------------------------------
+    def kelime_hatasi(self, ham: str, cumle_basi: bool, pdf: bool, adlar) -> tuple | None:
+        """Kelime yanlışsa (açıklama, öneri); doğruysa ya da emin olunamıyorsa None."""
+        kelime = duz(ham)
+        k = kelime.lower()
+        if k in self.yanlislar:
+            return "İngilizcede sık yapılan bir yazım hatası.", buyukluk_uydur(kelime, self.yanlislar[k])
+        if re.search(r"[a-z][A-Z]", kelime):                       # iTunes, YouTube, değişken adları
+            return None
+        if len(k) < 3 or k in BIRIMLER or self.dogru_mu(k) or UZATMA_RE.search(k) or ROMA_RAKAMI_RE.match(kelime):
+            return None
+        if self.ad_mi(k):
+            if kelime[0].isupper():
+                return None
+            dogru = k[:1].upper() + k[1:]
+            neden = "Gün ve ay adları" if k in HAFTA_AY else "Özel adlar, ülke, millet ve dil adları"
+            return f"{neden} İngilizcede büyük harfle başlar.", dogru
+        if self.sozluk.lookup(k.upper()):                          # tv, usa
+            return None if kelime.isupper() else ("Bu kısaltma büyük harfle yazılır.", k.upper())
+        if self.turkce_mi(ham) or (kelime.isupper() and len(kelime) <= 5):
+            return None
+        if kelime[0].isupper() and not kelime.isupper():           # sözlükte olmayan büyük harfli kelime: özel ad olabilir
+            if pdf or not cumle_basi or kelime in adlar:
+                return None
+        oneri = self.oneriler(k)
+        if not oneri:
+            return None if pdf and kelime[0].isupper() else ("Bu kelime İngilizce sözlükte bulunamadı.",
+                                                             "Sözlükten kontrol edin.")
+        return "Bu kelime İngilizce sözlükte yok; yazım hatası olabilir.", ", ".join(buyukluk_uydur(kelime, o) for o in oneri)
+
+    def ozel_adlar(self, paragraflar) -> Counter:
+        """Cümle ortasında büyük harfle başlayan ve sıradan kelime olmayan adlar."""
+        sayac = Counter()
+        for _, _, metin in paragraflar:
+            tarama = adresleri_ort(metin)
+            for m in KELIME_RE.finditer(tarama):
+                kelime = re.sub(r"'s$", "", duz(m.group()))
+                k = kelime.lower()
+                if (len(kelime) > 2 and not kelime.startswith("I'") and kelime[0].isupper() and not kelime[1:].isupper() and not self.dogru_mu(k)
+                        and k not in self.yanlislar and k not in HAFTA_AY and not kelime_parcasi(tarama, m)
+                        and (self.ad_mi(k) or not cumle_basi_mi(tarama, m.start()))):
+                    sayac[kelime] += 1
+        return sayac
+
+    # ---- Paragraf denetimi ----------------------------------------------------------------------------------
+    def paragraf_denetle(self, sayfa, par_no, metin, pdf=False, adlar=frozenset(), izinli=frozenset(),
+                         noktalama=True) -> list[Bulgu]:
+        if KOD_RE.search(metin) or harf_harf_yazilmis(metin):
+            return []
+        tarama = adresleri_ort(metin)
+        bulgular = []
+
+        def ekle(kriter, kelime, aciklama, oneri, bas, son):
+            if kriter != "YAZIM" or duz(kelime).lower() not in izinli:
+                bulgular.append(Bulgu(sayfa, par_no, kriter, kelime, aciklama, oneri, baglam_al(metin, bas, son)))
+
+        # 1. Argo ve yazım
+        kelimeler = list(KELIME_RE.finditer(tarama))
+        for m in kelimeler:
+            k = duz(m.group()).lower()
+            if k in self.argo or re.sub(r"(?:'s|s)$", "", k) in self.argo:
+                ekle("ARGO", m.group(), f"\"{m.group()}\" argo, kaba ya da hakaret içeren bir İngilizce söz. Ders kitabında "
+                     "kullanılmamalı.", "Yerine ders kitabına uygun bir söz kullanın.", m.start(), m.end())
+                continue
+            tireli = metin[m.end():m.end() + 1] == "-" and metin[m.end() + 1:m.end() + 2].isalpha()
+            if kelime_parcasi(tarama, m) or (tireli and k not in self.yanlislar):
+                continue
+            if m.group().islower() and (re.search(r"\.$", tarama[:m.start()]) or re.match(r"\.[a-z]", tarama[m.end():])):
+                continue                                           # dosya ve alan adı parçası: .exe, turtle.cfg
+            hata = self.kelime_hatasi(m.group(), cumle_basi_mi(tarama, m.start()), pdf, adlar)
+            if hata:
+                ekle("YAZIM", m.group(), *hata, m.start(), m.end())
+
+        # 2. "ben" anlamındaki I her yerde büyük yazılır: "and i like" (i) ve i. madde işaretidir)
+        for m in re.finditer(r"(?<=[A-Za-z,] )i(?=(?:['’](?:m|ve|ll|d)\b)| [a-z]{2})", tarama):
+            son = m.end() + len(re.match(r"(?:['’][a-z]+)?", tarama[m.end():]).group())
+            ekle("YAZIM", metin[m.start():son], "\"Ben\" anlamındaki I İngilizcede her zaman büyük yazılır.",
+                 "I" + metin[m.end():son], m.start(), son)
+
+        # 3. a / an. "a apple b pear" gibi seçeneklerle karışmasın diye önünde küçük harfli bir kelime aranır.
+        for m in re.finditer(r"(?<=[a-z,] )(an?) ([a-z]{3,})(?![A-Za-z'’-])", tarama):
+            belirtec, ad = m.groups()
+            if not self.dogru_mu(ad):
+                continue
+            an_olmali = bool(UNSUZ_AMA_AN.match(ad) or (ad[0] in "aeiou" and not UNLU_AMA_A.match(ad)))
+            if an_olmali != (belirtec == "an") and not re.search(r"\bb [a-z]", tarama[m.end():m.end() + 25]):
+                ekle("YAZIM", m.group(), "Sesli harf sesiyle başlayan kelimelerden önce an, sessiz harf sesiyle "
+                     "başlayanlardan önce a kullanılır.", f"{'an' if an_olmali else 'a'} {ad}", m.start(), m.end())
+
+        # 4. Cümle küçük harfle başlamış: "He is tall. she is short."
+        for m in re.finditer(r"([A-Za-z]{2,})[.?!] ([a-z][a-z'’]*)(?= )", tarama):
+            if m.group(1).lower() not in KISALTMALAR_EN and len(m.group(2)) > 1:
+                ekle("YAZIM", m.group(2), "Cümle büyük harfle başlar.", m.group(2)[0].upper() + m.group(2)[1:],
+                     m.start(2), m.end(2))
+
+        if noktalama:
+            self._noktalama(metin, tarama, kelimeler, pdf, ekle)
+        return bulgular
+
+    def _noktalama(self, metin, tarama, kelimeler, pdf, ekle):
+        for kural, aciklama, duzelt in KURALLAR_EN:
+            for m in kural.finditer(tarama):
+                bas, acikla = m.start(), aciklama
+                if m.group()[0] in "!?" and UZATMA_RE.search(re.search(r"\S*$", tarama[:bas]).group()):
+                    continue                                       # Nooooo!!
+                if m.group() == "," and tarama[bas - 1:bas] == " ":
+                    bas = len(tarama[:bas].rstrip(" "))
+                    acikla = "Virgülden önce boşluk bırakılmaz, virgülden sonra bir boşluk bırakılır."
+                ekle("NOKTALAMA", cevre(metin, bas, m.end(), metin[bas:m.end()]), acikla,
+                     "Doğrusu: " + dogrusu(metin, bas, m.end(), duzelt(m.group())), bas, m.end())
+        for m in SORU_RE.finditer(tarama):
+            son = m.end()
+            ekle("NOKTALAMA", cevre(metin, son - 1, son, "."), "Soru cümlesinin sonuna nokta değil soru işareti konur.",
+                 "Doğrusu: " + dogrusu(metin, son - 1, son, "?"), son - 1, son)
+        for a, b in zip(kelimeler, kelimeler[1:]):
+            if (a.group().lower() == b.group() and b.group() in TEKRAR_OLMAZ
+                    and metin[a.end():b.start()].strip() == ""):
+                ekle("NOKTALAMA", metin[a.start():b.end()], "Aynı kelime yanlışlıkla iki kez yazılmış.",
+                     f"Doğrusu: «{a.group()}»", a.start(), b.end())
+        if pdf:                                                    # PDF'te paragrafın sonu sayfa düzeninden kesilmiş olabilir
+            return
+        son_cumle = KELIME_RE.findall(re.split(r"[.!?…]\s", tarama)[-1])
+        buyuk = sum(1 for k in son_cumle if k[0].isupper())
+        if (len(son_cumle) >= 5 and son_cumle[0][0].isupper() and buyuk * 2 < len(son_cumle) and metin[-1].isalnum()
+                and FIIL_RE.search(" ".join(son_cumle))):
+            ekle("NOKTALAMA", son_cumle[-1], "Cümle bitmiş ama sonuna noktalama işareti konmamış.",
+                 "Doğrusu: " + dogrusu(metin, len(metin), len(metin), "."), len(metin) - len(son_cumle[-1]), len(metin))
+
+    # ---- PDF metnini düzeltme -----------------------------------------------------------------------------
+    def metni_hazirla(self, metin: str) -> str:
+        """Satır sonunda bölünen kelimeyi birleştirir (informa- / tion); well- / known gibi tireli kelime tireli kalır."""
+        def karar(m):
+            sol, sag = m.groups()
+            if self.dogru_mu(duz(sol + sag).lower()):
+                return sol + sag
+            iki_kelime = self.dogru_mu(duz(sol).lower()) and self.dogru_mu(duz(sag).lower())
+            return f"{sol}-{sag}" if iki_kelime else sol + sag
+        metin = re.sub(rf"([{HARFLER}]+){BOLUNME}([{HARFLER}]+)", karar, metin)
+        return metin.replace(BOLUNME, "")
+
+    def denetle(self, paragraflar, sonuc, veri_klasoru: Path, ilerleme, pdf=True, etkinlik_atla=False) -> list[Bulgu]:
+        """Bütün paragrafları denetler, sonuc nesnesinin sayılarını doldurur ve ham bulguları döndürür."""
+        izinli = liste_oku_en(veri_klasoru / IZINLI_DOSYASI)
+        hazir, atlanan, atlanan_sayfa, turkce, bozuk = [], [], None, 0, []
+        for sayfa, no, metin in paragraflar:
+            if sayfa == atlanan_sayfa:
+                continue
+            if etkinlik_atla and YANLIS_BUL_RE.search(metin):
+                atlanan_sayfa = sayfa
+                atlanan.append(sayfa)
+                continue
+            if SUSLU in metin:                                    # harfleri tek tek dizilmiş süslü başlık: güvenilmez
+                continue
+            metin = self.metni_hazirla(metin)
+            dil = self.dil(metin.replace(MATEMATIK, " "))
+            if dil == "en":
+                hazir.append((sayfa, no, metin))
+            elif dil == "tr":
+                turkce += 1
+            elif pdf:
+                bozuk.append(sayfa)
+            else:
+                hazir.append((sayfa, no, metin))
+        ilerleme("Özel isimler ayrılıyor…", 60)
+        sonuc.ozel_adlar = self.ozel_adlar(hazir)
+        adlar, ham = frozenset(sonuc.ozel_adlar), []
+        for i, (sayfa, no, metin) in enumerate(hazir, start=1):
+            matematik = MATEMATIK in metin
+            metin = metin.replace(MATEMATIK, " ")
+            sonuc.kelime_sayisi += len(KELIME_RE.findall(adresleri_ort(metin)))
+            ham += self.paragraf_denetle(sayfa, no, metin, pdf, adlar, izinli, noktalama=not matematik)
+            if i % 50 == 0 or i == len(hazir):
+                ilerleme(f"Metin denetleniyor (paragraf {i}/{len(hazir)})", 62 + int(36 * i / len(hazir)))
+        sonuc.okunamayan_sayfalar = sorted(set(bozuk))
+        sonuc.etkinlik_sayfalari = atlanan
+        # Metnin çoğu Türkçeyse kullanıcı türü yanlış seçmiştir; "hata yok" sanılmasın diye sitede uyarı gösterilir.
+        sonuc.tdk_durum = "ingilizce_degil" if turkce > len(hazir) else "ingilizce_kismen" if turkce else "ingilizce"
+        return ham
+
+
+def harf_farki(a: str, b: str) -> int:
+    """İki kelime arasındaki harf farkı. Yan yana iki harfin yer değiştirmesi (freind / friend) bir fark sayılır."""
+    onceki2, onceki = None, list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        satir = [i]
+        for j, y in enumerate(b, 1):
+            d = min(onceki[j] + 1, satir[-1] + 1, onceki[j - 1] + (x != y))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                d = min(d, onceki2[j - 2] + 1)
+            satir.append(d)
+        onceki2, onceki = onceki, satir
+    return onceki[-1]

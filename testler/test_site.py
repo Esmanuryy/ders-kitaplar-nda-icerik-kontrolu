@@ -135,6 +135,19 @@ class SiteTesti(unittest.TestCase):
         self.assertEqual(durum["sonuc"]["tdk_durum"], "ulasilamadi")
         self.assertIn("guzel", [b["kelime"] for b in durum["sonuc"]["bulgular"]])
 
+    def test_ingilizce_denetlenir_ve_izin_ayri_tutulur(self):
+        metin = "We visited the museem last week."
+        turkce_liste = (self.veri / "izinli_kelimeler.txt").read_bytes()
+        sonuc = self.bekle(self.metin_gonder(metin, tur="ingilizce"))["sonuc"]
+        self.assertEqual((sonuc["dil"], [b["kelime"] for b in sonuc["bulgular"]]), ("en", ["museem"]))
+        with self.istemci.get(f"/indir/{self.is_id}/html") as cevap:
+            self.assertIn("İngilizce ders", cevap.get_data(as_text=True))
+        self.istemci.post("/izin", json={"kelime": "museem", "dil": "en"})
+        self.assertEqual(self.bekle(self.metin_gonder(metin, tur="ingilizce"))["sonuc"]["bulgular"], [])
+        self.istemci.post("/izin/sil", json={"kelime": "museem", "dil": "en"})
+        self.assertEqual(len(self.bekle(self.metin_gonder(metin, tur="ingilizce"))["sonuc"]["bulgular"]), 1)
+        self.assertEqual((self.veri / "izinli_kelimeler.txt").read_bytes(), turkce_liste)
+
 
 def site_baglanti_hatasi(*_, **__):
     import requests

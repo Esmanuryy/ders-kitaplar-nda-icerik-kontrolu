@@ -25,8 +25,8 @@ def main():
     ap.add_argument("--cevrimdisi", action="store_true", help="TDK'ye bağlanma; yalnızca yerel sözlükleri kullan")
     ap.add_argument("--etkinlikleri-denetle", action="store_true",
                     help="Etkinlik bölümlerini de denetle (varsayılan: bilerek yanlış yazılmış alıştırmalar atlanır)")
-    ap.add_argument("--tur", choices=["sozel", "sayisal"], default="sozel",
-                    help="Kitap türü: sozel (Türkçe, tarih...) ya da sayisal (matematik, fizik...). Varsayılan: sozel")
+    ap.add_argument("--tur", choices=["sozel", "sayisal", "ingilizce"], default="sozel",
+                    help="Kitap türü: sozel (Türkçe, tarih...), sayisal (matematik, fizik...) ya da ingilizce. Varsayılan: sozel")
     args = ap.parse_args()
     if not Path(args.pdf).exists():
         sys.exit(f"Dosya bulunamadı: {args.pdf}")

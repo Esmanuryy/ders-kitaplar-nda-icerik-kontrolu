@@ -58,8 +58,14 @@
             <span class="tur-metin"><strong>Sayısal ders</strong><small>Matematik, fizik, kimya, biyoloji</small>
               <small class="tur-aciklama">Kitapta formül ve işlem varsa bunu seçin. Formüllü paragraflarda kelimeler denetlenir, noktalama denetlenmez. Örnek çözümler ve alıştırmalar atlanır.</small></span>
           </label>
+          <label class="tur">
+            <input type="radio" name="tur" value="ingilizce">
+            <span class="tur-simge" aria-hidden="true">EN</span>
+            <span class="tur-metin"><strong>İngilizce ders</strong><small>İngilizce ders ve çalışma kitapları</small>
+              <small class="tur-aciklama">Kitap İngilizceyse bunu seçin. Türkçe sözlük yerine İngilizce sözlük ve İngilizce noktalama kuralları kullanılır. Kitaptaki Türkçe paragraflar atlanır.</small></span>
+          </label>
         </div>
-        <p class="tur-neden"><strong>Neden soruyoruz?</strong> Site kitabın türünü kendisi anlamaz, siz seçersiniz. Formüllerdeki harf ve işaretler düz yazı kurallarına uymaz; “Sayısal” seçilince site bunları yanlışlıkla hata saymaz.</p>
+        <p class="tur-neden"><strong>Neden soruyoruz?</strong> Site kitabın türünü kendisi anlamaz, siz seçersiniz. Formüllerdeki harf ve işaretler düz yazı kurallarına uymaz; “Sayısal” seçilince site bunları yanlışlıkla hata saymaz. “İngilizce” seçilince de İngilizce kelimeler Türkçe sözlükte aranmaz.</p>
         <p class="tur-uyari" id="tur-uyari">Kitap yükleyebilmek için önce kitap türünü seçin.</p>
       </fieldset>
 
@@ -96,7 +102,7 @@
       <div class="adim" id="adim-secenek">
         <h2 class="adim-baslik"><span class="adim-no"><span>3</span></span>Seçenekler</h2>
         <div class="secenekler">
-          <label class="anahtar">
+          <label class="anahtar" id="tdk-secenek">
             <input type="checkbox" id="tdk-sec" checked>
             <span class="anahtar-kutu" aria-hidden="true"></span>
             <span><strong>TDK sözlüğünü kullan</strong><small>İnternet gerekir. TDK cevap vermezse bilgisayardaki sözlükle devam edilir.</small></span>

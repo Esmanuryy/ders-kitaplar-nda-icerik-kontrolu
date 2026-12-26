@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .degerlendirme import degerlendir, sayi_yaz
 from .metin import tr_kucuk
+from .pdf import KITAP_TURLERI as TUR_ADLARI
 
 KRITER_ADLARI = {"ARGO": "Argo / uygunsuz", "YAZIM": "Yazım", "NOKTALAMA": "Noktalama"}
 TERIM_NOTU = "<br><small>(terim olabilir)</small>"
@@ -85,7 +86,7 @@ tr.argo td:nth-child(2){{color:#b30a11;font-weight:bold}}h2{{font-size:17px;marg
 </style></head><body>
 <h1>Ders Kitabı Denetim Raporu</h1>
 <p><b>Dosya:</b> {e(sonuc.dosya_adi)} — {sonuc.sayfa_sayisi} sayfa, {sonuc.paragraf_sayisi} paragraf</p>
-<p><b>Kitap türü:</b> {"Sayısal ders" if getattr(sonuc, "kitap_turu", "sozel") == "sayisal" else "Sözel ders"}</p>
+<p><b>Kitap türü:</b> {TUR_ADLARI[getattr(sonuc, "kitap_turu", "sozel")]}</p>
 <p><b>Bulgu:</b> {len(sonuc.bulgular)} ({sayilar})</p>
 <h2>Değerlendirme</h2>
 {degerlendirme}
@@ -119,7 +120,7 @@ def pdf_yaz(sonuc, yol, tarih=""):
     klasor, normal, kalin = _yazi_tipi()
     d = degerlendir(sonuc)
     renk = {"temiz": "#1a6a3a", "cok_iyi": "#1a6a3a", "iyi": "#2d6a8a", "orta": "#8a5300", "zayif": "#b30910"}[d["seviye"]]
-    tur = "Sayısal ders" if getattr(sonuc, "kitap_turu", "sozel") == "sayisal" else "Sözel ders"
+    tur = TUR_ADLARI[getattr(sonuc, "kitap_turu", "sozel")]
     turler = "".join(
         f"<tr><td>{KRITER_ADLARI[k]}</td><td class='sag'>{v['hata']}</td><td class='sag'>{sayi_yaz(v['binde'])}</td></tr>"
         for k, v in d["turler"].items())
