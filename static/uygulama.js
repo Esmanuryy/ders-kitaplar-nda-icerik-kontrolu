@@ -70,6 +70,21 @@
     dugmeDurumu();
   }
 
+  function sekmeIpucu() {
+    $("#sekme-ipucu").textContent = pdfSekmesi()
+      ? "Kitabın tamamını ya da bir bölümünü denetlemek için PDF dosyasını seçin."
+      : "Kısa bir yazıyı PDF olmadan denetlemek için yazıyı kopyalayıp buraya yapıştırın.";
+  }
+
+  // Başlat düğmesinin yanında ne eksik olduğu, her şey hazırsa basınca ne olacağı yazar.
+  function baslatIpucu(tur, kitapHazir) {
+    const eksik = [];
+    if (!tur) eksik.push("kitap türünü seçin");
+    if (!kitapHazir) eksik.push(pdfSekmesi() ? "PDF dosyasını yükleyin" : "denetlenecek metni yapıştırın");
+    $("#baslat-ipucu").textContent = eksik.length ? "Başlamak için " + eksik.join(" ve ") + "."
+      : "Hazır. Site kitabı okuyup hataları listeler, kitabınızda hiçbir şeyi değiştirmez.";
+  }
+
   function kitapTuru() {
     const secili = document.querySelector('input[name="tur"]:checked');
     return secili ? secili.value : null;
@@ -85,6 +100,8 @@
     $("#tdk-secenek").classList.toggle("gizli", tur === "ingilizce");       // TDK yalnızca Türkçe kelimeleri bilir
     const kitapHazir = pdfSekmesi() ? !!pdfDosya : $("#metin-girdi").value.trim().length >= 3;
     $("#denetle-btn").disabled = !tur || !kitapHazir;
+    sekmeIpucu();
+    baslatIpucu(tur, kitapHazir);
     $("#adim-tur").classList.toggle("tamam", !!tur);           // tamamlanan adımda numara yerine onay işareti
     $("#adim-kitap").classList.toggle("tamam", !!tur && kitapHazir);
   }
@@ -416,10 +433,14 @@
     const kutu = $("#filtreler");
     kutu.replaceChildren();
     const s = sonuc.sayilar;
-    [["HEPSI", "Tümü", sonuc.bulgular.length], ["ARGO", "Argo", s.ARGO], ["YAZIM", "Yazım", s.YAZIM], ["NOKTALAMA", "Noktalama", s.NOKTALAMA]]
-      .forEach(([kod, ad, sayi]) => {
+    [["HEPSI", "Tümü", sonuc.bulgular.length, "Bütün hataları gösterir"],
+      ["ARGO", "Argo", s.ARGO, "Yalnızca argo ve uygunsuz sözleri gösterir"],
+      ["YAZIM", "Yazım", s.YAZIM, "Yalnızca yanlış yazılmış kelimeleri gösterir"],
+      ["NOKTALAMA", "Noktalama", s.NOKTALAMA, "Yalnızca nokta, virgül, boşluk ve tekrar hatalarını gösterir"]]
+      .forEach(([kod, ad, sayi, ipucu]) => {
         const d = el("button", "filtre", ad + " (" + sayi + ")");
         d.type = "button";
+        d.title = ipucu;
         d.setAttribute("aria-pressed", filtre === kod);
         d.addEventListener("click", () => { filtre = kod; gosterilen = SAYFA_BOYUTU; filtreleriCiz(); listeyiCiz(); });
         kutu.append(d);
@@ -479,6 +500,8 @@
     $("#indir-pdf").href = "/indir/" + s.id + "/pdf";
     $("#indir-pdf").classList.toggle("gizli", !s.pdf_rapor);
     $("#karsilastir-btn").classList.toggle("gizli", !s.pdf);
+    document.querySelectorAll(".yalniz-pdf").forEach((x) => x.classList.toggle("gizli", !s.pdf));
+    $("#kart-rehberi").classList.toggle("gizli", !s.bulgular.length);
     karsilastirmaCiz();
     filtreleriCiz();
     duzeltmeIlerlemesiCiz();
@@ -599,7 +622,7 @@
     $("#yog-ilk").textContent = "Sayfa " + ilkSayfa;
     $("#yog-son").textContent = "Sayfa " + sonSayfa;
     $("#yog-aciklama").textContent = (genislik > 1 ? "Her çubuk " + genislik + " sayfayı gösterir. " : "")
-      + "Bir çubuğa tıklayınca liste o sayfalara süzülür.";
+      + "Çubuk ne kadar uzunsa o kadar çok hata vardır. Bir çubuğa basınca aşağıdaki liste yalnızca o sayfaları gösterir.";
     $("#yog-en").textContent = zirve.hata ? "En yoğun: " + (zirve.ilk === zirve.son ? "sayfa " + zirve.ilk : "sayfa " + zirve.ilk + "–" + zirve.son)
       + " (" + zirve.hata + " hata)" : "";
   }
@@ -710,7 +733,7 @@
     const v = karsilastirma.veri, s = v.sayilar;
     $("#k-dosyalar").replaceChildren(el("span", "k-eski", v.eski.dosya), el("span", "k-ok", "→"), el("span", "k-yeni", v.yeni.dosya));
     $("#k-oran").textContent = v.duzeltme_orani === null ? "Eski baskıda hata yoktu."
-      : "Eski baskıdaki hataların %" + v.duzeltme_orani + "'i yeni baskıda düzeltilmiş.";
+      : "Eski baskıdaki " + (s.duzeltilen + s.devam) + " hatadan " + s.duzeltilen + " tanesi yeni baskıda düzeltilmiş (%" + v.duzeltme_orani + ").";
     const fark = v.yeni.puan - v.eski.puan;
     const kartlar = $("#k-kartlar");
     kartlar.replaceChildren();
@@ -861,7 +884,20 @@
     }
   });
 
+  // ---------------- Yardım ----------------
+  const yardim = $("#yardim");
+  $("#yardim-btn").addEventListener("click", () => { yardim.showModal(); document.body.classList.add("kilitli"); $(".yardim-govde").scrollTop = 0; });
+  $("#yardim-kapat").addEventListener("click", () => yardim.close());
+  yardim.addEventListener("click", (e) => { if (e.target === yardim) yardim.close(); });          // pencerenin dışına basınca
+  yardim.addEventListener("close", () => document.body.classList.remove("kilitli"));
+
+  // Kart rehberi ilk kullanımda açık gelir; kapatılırsa bu tarayıcıda kapalı kalır
+  const rehber = $("#kart-rehberi");
+  try { if (localStorage.getItem("rehber") === "kapali") rehber.open = false; } catch (_) { /* tarayıcı izin vermiyor */ }
+  rehber.addEventListener("toggle", () => { try { localStorage.setItem("rehber", rehber.open ? "acik" : "kapali"); } catch (_) { /* kaydedilemedi */ } });
+
   // ---------------- Olaylar ----------------
+  const ornekMetin = () => (kitapTuru() === "ingilizce" ? ORNEK_METIN_EN : ORNEK_METIN);
   $("#sekme-pdf").addEventListener("click", () => sekmeSec(true));
   $("#sekme-metin").addEventListener("click", () => sekmeSec(false));
   document.querySelector(".sekmeler").addEventListener("keydown", (e) => {
@@ -875,12 +911,18 @@
   const yukle = $("#yukle");
   yukle.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (kitapTuru()) $("#pdf-girdi").click(); else dosyaSec({ name: ".pdf" }); } });
   yukle.addEventListener("click", (e) => { if (!kitapTuru()) { e.preventDefault(); dosyaSec({ name: ".pdf" }); } });
-  document.querySelectorAll('input[name="tur"]').forEach((r) => r.addEventListener("change", () => { hataGizle(); dugmeDurumu(); }));
+  document.querySelectorAll('input[name="tur"]').forEach((r) => r.addEventListener("change", () => { 
+    hataGizle();
+    // Kutuda hâlâ hazır örnek duruyorsa seçilen dilin örneğiyle değişir
+    const kutu = $("#metin-girdi");
+    if (kutu.value === ORNEK_METIN || kutu.value === ORNEK_METIN_EN) kutu.value = ornekMetin();
+    dugmeDurumu();
+  }));
   ["dragenter", "dragover"].forEach((t) => yukle.addEventListener(t, (e) => { e.preventDefault(); yukle.classList.add("surukle"); }));
   ["dragleave", "drop"].forEach((t) => yukle.addEventListener(t, (e) => { e.preventDefault(); yukle.classList.remove("surukle"); }));
   yukle.addEventListener("drop", (e) => dosyaSec(e.dataTransfer.files[0]));
   $("#metin-girdi").addEventListener("input", dugmeDurumu);
-  $("#ornek-btn").addEventListener("click", () => { $("#metin-girdi").value = kitapTuru() === "ingilizce" ? ORNEK_METIN_EN : ORNEK_METIN; dugmeDurumu(); });
+  $("#ornek-btn").addEventListener("click", () => { $("#metin-girdi").value = ornekMetin(); dugmeDurumu(); });
   $("#denetle-btn").addEventListener("click", denetle);
   $("#sayfa-suzgec-kaldir").addEventListener("click", () => {
     sayfaAraligi = null;
@@ -907,8 +949,20 @@
     dosyaSec(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
-  $("#gecmis-temizle").addEventListener("click", async () => {
-    await postJson("/gecmis/temizle", {});
+  // Geri alınamadığı için iki kez basmak gerekir; ikinci kez basılmazsa düğme eski hâline döner
+  let temizleSayaci = null;
+  $("#gecmis-temizle").addEventListener("click", async (e) => {
+    const d = e.currentTarget;
+    clearTimeout(temizleSayaci);
+    const eskiHali = () => { d.dataset.onay = ""; d.textContent = "Geçmişi temizle"; };
+    if (d.dataset.onay !== "1") {
+      d.dataset.onay = "1";
+      d.textContent = "Emin misiniz? Silmek için tekrar basın";
+      temizleSayaci = setTimeout(eskiHali, 5000);
+      return;
+    }
+    eskiHali();
+    try { await postJson("/gecmis/temizle", {}); } catch (_) { toast("Geçmiş temizlenemedi. Site kapalı olabilir."); }
     gecmisCiz();
   });
   gecmisCiz();

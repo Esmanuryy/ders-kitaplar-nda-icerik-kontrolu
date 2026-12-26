@@ -22,7 +22,8 @@
       </span>
     </a>
     <div class="ust-sag">
-      <button type="button" class="btn ikincil gizli" id="yeni-btn">Yeni denetim</button>
+      <button type="button" class="btn ikincil yardim-btn" id="yardim-btn" title="Sitenin nasıl kullanıldığını ve düğmelerin ne işe yaradığını gösterir"><span aria-hidden="true">?</span> Yardım</button>
+      <button type="button" class="btn ikincil gizli" id="yeni-btn" title="Bu sonucu kapatır, başka bir kitap denetlemek için başa döner">Yeni denetim</button>
       <button type="button" class="tema-btn" id="tema-btn" aria-pressed="false" aria-label="Karanlık tema">
         <svg class="ay" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3Z"/></svg>
         <svg class="gunes" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0-5 1 3h-2l1-3Zm0 20-1-3h2l-1 3ZM2 12l3-1v2l-3-1Zm20 0-3 1v-2l3 1ZM4.9 4.9l2.8 1.4-1.4 1.4-1.4-2.8Zm14.2 14.2-2.8-1.4 1.4-1.4 1.4 2.8Zm0-14.2-1.4 2.8-1.4-1.4 2.8-1.4ZM4.9 19.1l1.4-2.8 1.4 1.4-2.8 1.4Z"/></svg>
@@ -37,7 +38,7 @@
     <div class="giris-baslik belir">
       <p class="ust-etiket">Ders kitabı içerik denetimi</p>
       <h1 id="denetle-baslik">Ders kitabını denetleyin</h1>
-      <p>Argo ifadeleri, yazım ve noktalama hatalarını sayfa numarası, açıklama ve doğru yazılışıyla listeler.</p>
+      <p>Argo ifadeleri, yazım ve noktalama hatalarını sayfa numarası, açıklama ve doğru yazılışıyla listeler. Kitap türünü seçin, kitabı yükleyin ve “Denetimi başlat”a basın.</p>
     </div>
 
     <div class="kart form-kart belir" style="--gecikme: .08s">
@@ -76,6 +77,7 @@
           <button class="sekme" role="tab" id="sekme-pdf" aria-selected="true" aria-controls="panel-pdf">PDF yükle</button>
           <button class="sekme" role="tab" id="sekme-metin" aria-selected="false" aria-controls="panel-metin" tabindex="-1">Metin yapıştır</button>
         </div>
+        <p class="ipucu" id="sekme-ipucu"></p>
 
         <div id="panel-pdf" role="tabpanel" aria-labelledby="sekme-pdf">
           <label class="yukle kapali" id="yukle" for="pdf-girdi" tabindex="0" aria-disabled="true">
@@ -95,25 +97,29 @@
           <label for="metin-girdi" class="gorunmez">Denetlenecek metin</label>
           <textarea id="metin-girdi" rows="7" placeholder="Metni buraya yapıştırın. Paragrafları boş bir satırla ayırabilirsiniz."></textarea>
           <button type="button" class="baglanti" id="ornek-btn">Örnek hatalı metni yükle</button>
+          <p class="ipucu">İçinde bilerek hata yapılmış hazır bir metin gelir. Siteyi denemek için kullanabilirsiniz.</p>
         </div>
       </div>
 
       <!-- 3. Seçenekler -->
       <div class="adim" id="adim-secenek">
-        <h2 class="adim-baslik"><span class="adim-no"><span>3</span></span>Seçenekler</h2>
+        <h2 class="adim-baslik"><span class="adim-no"><span>3</span></span>Seçenekler <span class="istege">isteğe bağlı</span></h2>
+        <p class="ipucu">Emin değilseniz böyle bırakın; çoğu kitap için uygundur.</p>
         <div class="secenekler">
           <label class="anahtar" id="tdk-secenek">
             <input type="checkbox" id="tdk-sec" checked>
             <span class="anahtar-kutu" aria-hidden="true"></span>
-            <span><strong>TDK sözlüğünü kullan</strong><small>İnternet gerekir. TDK cevap vermezse bilgisayardaki sözlükle devam edilir.</small></span>
+            <span><strong>TDK sözlüğünü kullan</strong><small><b>Açık:</b> kelimeler TDK’nin internetteki sözlüğünde de aranır. Daha doğru sonuç verir, daha uzun sürer.</small>
+              <small><b>Kapalı:</b> yalnızca bu bilgisayardaki sözlük kullanılır. Hızlıdır, internet gerekmez.</small></span>
           </label>
           <label class="anahtar" id="etkinlik-secenek">
             <input type="checkbox" id="etkinlik-sec" checked>
             <span class="anahtar-kutu" aria-hidden="true"></span>
-            <span><strong>Etkinlik ve çalışmaları atla</strong><small>Bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır.</small></span>
+            <span><strong>Etkinlik ve çalışmaları atla</strong><small><b>Açık:</b> alıştırmalar denetlenmez. Oradaki yanlışlar öğrenci bulsun diye bilerek yazılır.</small>
+              <small><b>Kapalı:</b> alıştırmalar da denetlenir.</small></span>
           </label>
           <div class="aralik" id="aralik-secenek">
-            <span class="aralik-baslik"><strong>Sayfa aralığı</strong><small>İsteğe bağlı. Boş bırakılırsa kitabın tamamı denetlenir.</small></span>
+            <span class="aralik-baslik"><strong>Sayfa aralığı</strong><small>Boş bırakılırsa kitabın tamamı denetlenir. 20 ve 45 yazarsanız yalnızca o sayfalar denetlenir. PDF’teki sayfa sırasını yazın.</small></span>
             <div class="aralik-girdi">
               <input type="number" id="ilk-sayfa" min="1" inputmode="numeric" placeholder="İlk" aria-label="İlk sayfa">
               <span aria-hidden="true">–</span>
@@ -125,6 +131,7 @@
 
       <div class="form-alt">
         <div class="uyari hata gizli" id="hata" role="alert"></div>
+        <p class="ipucu baslat-ipucu" id="baslat-ipucu" aria-live="polite"></p>
         <button class="btn buyuk" id="denetle-btn" disabled>Denetimi başlat
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M13.2 5.3 19.9 12l-6.7 6.7-1.4-1.4 4.3-4.3H4v-2h12.1l-4.3-4.3 1.4-1.4Z"/></svg>
         </button>
@@ -135,13 +142,14 @@
       <li><span class="isaret argo"></span>Argo ve uygunsuz ifadeler</li>
       <li><span class="isaret yazim"></span>Yazım, büyük-küçük harf ve kesme işareti</li>
       <li><span class="isaret nokt"></span>Noktalama</li>
-      <li class="ornek-dene"><a href="/?ornek=1">Örnek bir denetimi deneyin →</a></li>
+      <li class="ornek-dene">Siteyi ilk kez mi kullanıyorsunuz? <a href="/?ornek=1">Örnek bir denetimi deneyin →</a></li>
     </ul>
     <section class="gecmis gizli belir" id="gecmis" style="--gecikme: .2s" aria-labelledby="gecmis-baslik">
       <div class="gecmis-ust">
         <h2 id="gecmis-baslik">Son denetimler</h2>
         <button type="button" class="baglanti" id="gecmis-temizle">Geçmişi temizle</button>
       </div>
+      <p class="ipucu">Daha önce denetlenen kitapların puanları. Hataları yeniden görmek için kitabı tekrar denetleyin.</p>
       <ul class="gecmis-liste" id="gecmis-liste"></ul>
     </section>
   </section>
@@ -157,18 +165,19 @@
       <div class="indir">
         <a class="btn ikincil" id="indir-pdf" href="#">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 3v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4L11 13.2V3h1ZM5 19h14v2H5v-2Z"/></svg>
-          PDF rapor</a>
-        <a class="btn ikincil" id="indir-html" href="#">HTML rapor</a>
-        <a class="btn ikincil" id="indir-csv" href="#">Excel (CSV)</a>
-        <button class="btn ikincil" id="yazdir-btn" type="button">Yazdır</button>
+          <span>PDF rapor<small>Okumak, yazdırmak için</small></span></a>
+        <a class="btn ikincil" id="indir-html" href="#"><span>HTML rapor<small>Tarayıcıda açılır</small></span></a>
+        <a class="btn ikincil" id="indir-csv" href="#"><span>Excel (CSV)<small>Hatalar tablo olur</small></span></a>
+        <button class="btn ikincil" id="yazdir-btn" type="button"><span>Yazdır<small>Bu sayfayı yazdırır</small></span></button>
         <button class="btn karsilastir-btn gizli" id="karsilastir-btn" type="button" title="Aynı kitabın yeni baskısını yükleyin; hangi hataların düzeltildiği gösterilir">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 4 3 8l4 4V9h9V7H7V4Zm10 8v3H8v2h9v3l4-4-4-4Z"/></svg>
-          Başka baskıyla karşılaştır</button>
+          <span>Başka baskıyla karşılaştır<small>Yeni baskıda ne düzelmiş?</small></span></button>
         <input type="file" id="baski-girdi" accept="application/pdf,.pdf" hidden>
       </div>
     </div>
 
     <div class="ozet" id="ozet"></div>
+    <p class="ipucu ozet-ipucu">Kitapta birkaç kez geçen aynı hata, “farklı hata” sayısında bir kez sayılır. Özel isimler hata sayılmaz.</p>
 
     <section class="kart degerlendirme" id="degerlendirme" aria-labelledby="deg-baslik">
       <div class="deg-sol">
@@ -176,6 +185,7 @@
           <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="puan-iz" cx="60" cy="60" r="52"/><circle class="puan-dolgu" id="deg-halka" cx="60" cy="60" r="52"/></svg>
           <div class="puan-ic"><b id="deg-puan">0</b><span>/ 100</span></div>
         </div>
+        <span class="puan-ad">Kalite puanı</span>
         <span class="seviye" id="deg-seviye"></span>
       </div>
       <div class="deg-sag">
@@ -187,6 +197,7 @@
           <div><dt>Sayfa başına hata</dt><dd id="deg-sayfa"></dd></div>
           <div><dt>Taranan kelime</dt><dd id="deg-kelime"></dd></div>
         </dl>
+        <p class="ipucu"><b>Puan nasıl hesaplanıyor?</b> 100’den başlar. 1000 kelimedeki her hata 10 puan, her argo söz ayrıca 10 puan düşürür.</p>
         <div class="tur-oran" id="deg-turler"></div>
         <ul class="deg-uyari" id="deg-uyarilar"></ul>
         <p class="not" id="deg-not"></p>
@@ -221,19 +232,29 @@
 
     <details class="kart katlanir gizli" id="ozel-kutu">
       <summary id="ozel-baslik"></summary>
+      <p>Kişi, yer ve kurum adları sözlükte olmasa da yanlış değildir. Site bunları ayırır; listede yanlış yazılmış bir ad varsa siz kontrol edin.</p>
       <p id="ozel-liste"></p>
     </details>
 
     <div class="kart liste-kart">
+      <details class="kart-rehberi" id="kart-rehberi" open>
+        <summary>Hata kartlarındaki düğmeler ne işe yarar?</summary>
+        <ul>
+          <li class="yalniz-pdf"><b>Sayfa numarası</b> Kitabın o sayfasını açar, hatayı sarıyla gösterir.</li>
+          <li><b>Bu hata değil</b> Site yanıldıysa basın. Kelime listeden çıkar, bir daha hata sayılmaz.</li>
+          <li><b>Düzelttim</b> Kitapta düzelttiğiniz hatayı işaretler. Kitabın dosyası değişmez.</li>
+        </ul>
+      </details>
       <div class="duzeltme gizli" id="duzeltme">
         <div class="duzeltme-ust">
           <b>Düzeltme ilerlemesi</b>
           <span id="duzeltme-yazi"></span>
           <span class="duzeltme-yuzde" id="duzeltme-yuzde"></span>
-          <label class="duzeltme-gizle"><input type="checkbox" id="duzeltilenleri-gizle"> Düzeltilenleri gizle</label>
+          <label class="duzeltme-gizle" title="“Düzelttim” dediğiniz hataları listeden saklar"><input type="checkbox" id="duzeltilenleri-gizle"> Düzeltilenleri gizle</label>
         </div>
         <div class="duzeltme-cubuk" aria-hidden="true"><div id="duzeltme-dolu"></div></div>
       </div>
+      <p class="ipucu">Bir türe basınca yalnızca o hatalar görünür. Kelime arayabilir, sıralamayı değiştirebilirsiniz.</p>
       <div class="arac">
         <div class="filtreler" id="filtreler" role="group" aria-label="Hata türüne göre süz"></div>
         <div class="arac-sag">
@@ -290,10 +311,11 @@
       <div class="g-araclar">
         <button type="button" class="btn ikincil" id="g-onceki" aria-label="Önceki sayfa">‹ Önceki</button>
         <button type="button" class="btn ikincil" id="g-sonraki" aria-label="Sonraki sayfa">Sonraki ›</button>
-        <a class="btn ikincil" id="g-pdf" href="#" target="_blank" rel="noopener">PDF'te aç</a>
+        <a class="btn ikincil" id="g-pdf" href="#" target="_blank" rel="noopener" title="Kitabın kendisini bu sayfadan yeni sekmede açar">PDF'te aç</a>
         <button type="button" class="g-kapat" id="g-kapat" aria-label="Kapat">×</button>
       </div>
     </div>
+    <p class="g-ipucu">Klavyede ← ve → ile sayfa değiştirebilir, Esc ile kapatabilirsiniz.</p>
     <p class="g-baglam" id="g-baglam"></p>
     <div class="g-govde" id="g-govde">
       <span class="donen gizli" id="g-yukleniyor" aria-hidden="true"></span>
@@ -301,6 +323,50 @@
     </div>
   </div>
 </div>
+
+<!-- ============ Yardım ============ -->
+<dialog class="yardim" id="yardim" aria-labelledby="yardim-baslik">
+  <div class="yardim-ust">
+    <h2 id="yardim-baslik">Site nasıl kullanılır?</h2>
+    <button type="button" class="g-kapat" id="yardim-kapat" aria-label="Yardımı kapat">×</button>
+  </div>
+  <div class="yardim-govde" tabindex="0">
+    <ol class="yardim-adimlar">
+      <li><b>Kitap türünü seçin.</b> Sözel, sayısal ya da İngilizce.</li>
+      <li><b>Kitabı yükleyin.</b> PDF seçin ya da kısa bir metin yapıştırın.</li>
+      <li><b>“Denetimi başlat”a basın.</b> Site kitabı okur ve hataları listeler. Kitabınızda hiçbir şeyi değiştirmez.</li>
+      <li><b>Hataları inceleyin.</b> Her hatanın sayfası, nedeni ve doğrusu yazar. Raporu indirebilirsiniz.</li>
+    </ol>
+    <h3>Denetimden önce</h3>
+    <dl>
+      <div><dt>PDF yükle</dt><dd>Kitabın tamamını ya da bir bölümünü denetler.</dd></div>
+      <div><dt>Metin yapıştır</dt><dd>PDF olmadan, kopyaladığınız bir yazıyı denetler.</dd></div>
+      <div><dt>Örnek hatalı metni yükle</dt><dd>İçinde bilerek hata yapılmış hazır bir metin getirir. Siteyi denemek içindir.</dd></div>
+      <div><dt>TDK sözlüğünü kullan</dt><dd>Kelimeler TDK’nin internetteki sözlüğünde de aranır. Kapatılırsa denetim daha hızlı biter ama bazı doğru kelimeler hata gibi görünebilir.</dd></div>
+      <div><dt>Etkinlik ve çalışmaları atla</dt><dd>Öğrencinin düzeltmesi için bilerek yanlış yazılan alıştırmalar denetlenmez.</dd></div>
+      <div><dt>Sayfa aralığı</dt><dd>Kitabın yalnızca yazdığınız sayfalarını denetler.</dd></div>
+    </dl>
+    <h3>Sonuç ekranında</h3>
+    <dl>
+      <div><dt>Kalite puanı</dt><dd>100 üzerinden verilir. 1000 kelimedeki her hata 10 puan, her argo söz ayrıca 10 puan düşürür.</dd></div>
+      <div><dt>Sayfalara göre hata dağılımı</dt><dd>Hataların hangi sayfalarda çok olduğunu gösterir. Bir çubuğa basınca liste yalnızca o sayfaları gösterir.</dd></div>
+      <div><dt>Tümü, Argo, Yazım, Noktalama</dt><dd>Listede yalnızca seçtiğiniz türdeki hataları gösterir.</dd></div>
+      <div><dt>Sayfa numarası</dt><dd>PDF denetlediyseniz kitabın o sayfasını açar ve hatayı sarıyla işaretler.</dd></div>
+      <div><dt>Bu hata değil</dt><dd>Site doğru bir kelimeyi hata sandıysa basın. Kelime listeden çıkar ve sonraki denetimlerde de hata sayılmaz.</dd></div>
+      <div><dt>Düzelttim</dt><dd>Kitapta düzelttiğiniz hatayı işaretler, neyin kaldığını görürsünüz. Kitabın dosyası değişmez.</dd></div>
+      <div><dt>Terim olabilir</dt><dd>Kelime sözlükte yok ama bilimsel bir terim olabilir. Kontrol etmeniz gerekir.</dd></div>
+      <div><dt>PDF rapor, HTML rapor, Excel (CSV)</dt><dd>Bütün hataları dosya olarak indirir.</dd></div>
+      <div><dt>Başka baskıyla karşılaştır</dt><dd>Aynı kitabın yeni baskısını yükleyin; hangi hataların düzeltildiği, hangilerinin kaldığı gösterilir.</dd></div>
+      <div><dt>Yeni denetim</dt><dd>Sonucu kapatır ve başa döner. Sonucu saklamak istiyorsanız önce raporu indirin.</dd></div>
+    </dl>
+    <h3>Bilmeniz gerekenler</h3>
+    <dl>
+      <div><dt>Dosyanız</dt><dd>Yüklediğiniz PDF sitenin çalıştığı bilgisayarda tutulur ve site kapanınca silinir.</dd></div>
+      <div><dt>Neleri bulamaz?</dt><dd>Anlam ve dil bilgisi hatalarını bulamaz. Taranmış, yani resim olan PDF’leri okuyamaz.</dd></div>
+      <div><dt>Her bulgu kesin hata mı?</dt><dd>Hayır. Site bir yardımcıdır; son kararı siz verirsiniz.</dd></div>
+    </dl>
+  </div>
+</dialog>
 
 <div class="bildirim-kutu" id="bildirim-kutu" role="status" aria-live="polite"></div>
 

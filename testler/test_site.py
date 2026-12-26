@@ -8,6 +8,7 @@ Geçici bir veri klasörü kullanır; gerçek geçmişe ve kelime listelerine do
 """
 
 import io
+import re
 import shutil
 import sys
 import tempfile
@@ -147,6 +148,101 @@ class SiteTesti(unittest.TestCase):
         self.istemci.post("/izin/sil", json={"kelime": "museem", "dil": "en"})
         self.assertEqual(len(self.bekle(self.metin_gonder(metin, tur="ingilizce"))["sonuc"]["bulgular"]), 1)
         self.assertEqual((self.veri / "izinli_kelimeler.txt").read_bytes(), turkce_liste)
+
+    def kelimeler(self, durum) -> list:
+        self.assertEqual(durum["durum"], "bitti", durum.get("hata"))
+        return [b["kelime"] for b in durum["sonuc"]["bulgular"]]
+
+    def test_turkce_izin_ve_geri_alma(self):
+        self.assertEqual(self.istemci.post("/izin", json={"kelime": "guzel"}).get_json(), {"kelime": "guzel"})
+        self.assertEqual(self.kelimeler(self.bekle(self.metin_gonder())), [])
+        self.istemci.post("/izin/sil", json={"kelime": "guzel"})
+        self.assertEqual(self.kelimeler(self.bekle(self.metin_gonder())), ["guzel"])
+        for dil in ("tr", "en"):
+            self.reddedildi(self.istemci.post("/izin", json={"kelime": "12 !", "dil": dil}), "eklenemez")
+
+    def test_secilen_sayfa_araligi_denetlenir(self):
+        pdf = ornek_pdf("Bu kitapta guzel resimler var.", "Bu kitapta resimler var.", "Herkez okula gitti.")
+        self.assertEqual(self.kelimeler(self.bekle(self.pdf_gonder(pdf, ilk="2", son="3"))), ["Herkez"])
+        self.assertEqual(self.kelimeler(self.bekle(self.pdf_gonder(pdf, son="1"))), ["guzel"])
+        self.assertEqual(len(self.kelimeler(self.bekle(self.pdf_gonder(pdf)))), 2)
+
+    def test_etkinlik_secenegi(self):
+        with pymupdf.open() as belge:
+            sayfa = belge.new_page()
+            for y, yazi in [(60, "Bu kitapta resimler var."), (160, "Etkinlik"), (260, HATALI_METIN)]:
+                sayfa.insert_text((50, y), yazi, fontsize=11)
+            pdf = belge.tobytes()
+        self.assertEqual(self.kelimeler(self.bekle(self.pdf_gonder(pdf, etkinlik="1"))), [])
+        self.assertEqual(self.kelimeler(self.bekle(self.pdf_gonder(pdf, etkinlik="0"))), ["guzel"])
+
+    def test_iki_baski_karsilastirilir(self):
+        self.bekle(self.pdf_gonder(ornek_pdf("Bu kitapta guzel resimler var.", "Herkez okula gitti."), "eski.pdf"))
+        eski = self.is_id
+        self.bekle(self.pdf_gonder(ornek_pdf("Bu kitapta güzel resimler var.", "Herkez okula gitti."), "yeni.pdf"))
+        k = self.istemci.post("/karsilastir", json={"eski": eski, "yeni": self.is_id}).get_json()
+        self.assertEqual([b["kelime"] for b in k["duzeltilen"]], ["guzel"])
+        self.assertEqual([b["kelime"] for b in k["devam"]], ["Herkez"])
+        self.assertEqual(k["yeni_cikan"], [])
+        self.reddedildi(self.istemci.post("/karsilastir", json={"eski": eski, "yeni": eski}), "kendisiyle")
+        self.assertEqual(self.istemci.post("/karsilastir", json={"eski": "yok", "yeni": eski}).status_code, 404)
+
+    def test_puan_sitede_yazan_kurala_uyar(self):
+        """Sitede yazan açıklama: 100'den başlar, 1000 kelimedeki her hata 10, her argo ayrıca 10 puan düşürür."""
+        def puan(*bulgular):
+            return self.istemci.post("/degerlendir", json={"kelime": 1000, "sayfa": 1, "bulgular": [
+                {"kriter": k, "adet": n} for k, n in bulgular]}).get_json()["puan"]
+        self.assertEqual([puan(), puan(("YAZIM", 2)), puan(("ARGO", 1)), puan(("YAZIM", 99))], [100, 80, 80, 0])
+        self.reddedildi(self.istemci.post("/degerlendir", json={"bulgular": [{"kriter": "X", "adet": 1}]}), "Geçersiz")
+
+    def test_pdf_ve_sayfa_adresleri(self):
+        self.bekle(self.pdf_gonder(ornek_pdf(HATALI_METIN)))
+        with self.istemci.get(f"/pdf/{self.is_id}") as cevap:
+            self.assertEqual((cevap.status_code, cevap.mimetype), (200, "application/pdf"))
+        for adres in (f"/sayfa/{self.is_id}/9", f"/sayfa/{'0' * 32}/1", f"/pdf/{'0' * 32}", f"/durum/{'0' * 32}"):
+            with self.subTest(adres):
+                cevap = self.istemci.get(adres)
+                self.assertEqual(cevap.status_code, 404)
+                self.assertTrue(cevap.get_json()["hata"])
+
+    def test_metindeki_html_raporda_calismaz(self):
+        self.bekle(self.metin_gonder("Bu kitapta <script>alert(1)</script> guzel resimler var."))
+        with self.istemci.get(f"/indir/{self.is_id}/html") as cevap:
+            self.assertNotIn("<script>alert", cevap.get_data(as_text=True))
+
+    def test_metni_olmayan_pdf_uyari_verir(self):
+        self.assertIn("okunabilir metin yok", self.bekle(self.pdf_gonder(ornek_pdf("")))["hata"])
+
+
+class SayfaTesti(unittest.TestCase):
+    """Sayfadaki her düğmenin adı ve açıklaması var mı, betiğin kullandığı her parça sayfada duruyor mu?"""
+
+    @classmethod
+    def setUpClass(cls):
+        with site.app.test_client().get("/") as cevap:
+            cls.sayfa = cevap.get_data(as_text=True)
+        cls.betik = (KLASOR / "static" / "uygulama.js").read_text(encoding="utf-8")
+
+    def test_betigin_aradigi_parcalar_sayfada_var(self):
+        idler = re.findall(r'\bid="([^"]+)"', self.sayfa)
+        self.assertEqual(sorted(i for i in set(idler) if idler.count(i) > 1), [])
+        aranan = set(re.findall(r'\$\("#([\w-]+)"\)', self.betik))
+        self.assertGreater(len(aranan), 60)
+        self.assertEqual(sorted(aranan - set(idler)), [])
+
+    def test_her_dugmenin_adi_var(self):
+        for ozellik, ic in re.findall(r"<button\b([^>]*)>(.*?)</button>", self.sayfa, re.S):
+            ad = re.sub(r"<[^>]+>", "", ic).strip()
+            self.assertTrue(len(ad) > 1 or "aria-label=" in ozellik, ozellik)
+
+    def test_yardim_butun_secenekleri_anlatir(self):
+        yardim = self.sayfa.split('id="yardim"')[1]
+        for ad in ["PDF yükle", "Metin yapıştır", "Örnek hatalı metni yükle", "TDK sözlüğünü kullan",
+                   "Etkinlik ve çalışmaları atla", "Sayfa aralığı", "Kalite puanı", "Bu hata değil", "Düzelttim",
+                   "Terim olabilir", "PDF rapor", "HTML rapor", "Excel (CSV)", "Başka baskıyla karşılaştır", "Yeni denetim"]:
+            with self.subTest(ad):
+                self.assertIn(ad, yardim)
+                self.assertIn(ad, self.sayfa.split('id="yardim"')[0] + self.betik)      # sitede gerçekten bu adla duruyor
 
 
 def site_baglanti_hatasi(*_, **__):
