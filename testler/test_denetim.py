@@ -363,8 +363,74 @@ class Birlestirme(unittest.TestCase):
         self.assertEqual((sonuc[0].adet, sonuc[0].sayfalar), (3, "3, 7"))
 
 
+class GercekKitapHatalari(unittest.TestCase):
+    """Gerçek ders kitaplarında çıkan yanlış alarmlar bir daha çıkmasın; gerçek hatalar yine bulunsun."""
+
+    def pdf(self, *sayfalar, tur="sayisal"):
+        """sayfalar: her biri [(x, y, metin, punto)] listesi."""
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "kitap.pdf"
+            belge = pymupdf.open()
+            for yazilar in sayfalar:
+                sayfa = belge.new_page()
+                sayfa.insert_font(fontname="tr", fontfile="C:/Windows/Fonts/arial.ttf")
+                for x, y, metin, punto in yazilar:
+                    sayfa.insert_text((x, y), metin, fontname="tr", fontsize=punto)
+            belge.save(yol)
+            belge.close()
+            return D.pdf_denetle(yol, tdk_kullan=False, kitap_turu=tur)
+
+    def test_calisma_basliklari(self):
+        from denetim.pdf import calisma_basligi_mi, konu_basligi_mi
+        for baslik in ["1. Alıştırma", "ALIŞTIRMALAR", "1. ÜNİTE ÖLÇME VE DEĞERLENDİRME SORULARI", "2.11. KONTROL NOKTASI",
+                       "1. Performans Görevi", "Çalışma Yaprağı", "1.1. UYGULAMA NOKTASI", "Cevap", "Etkinlik-4",
+                       "17-34. açık uçlu soruları cevaplayınız."]:
+            self.assertTrue(calisma_basligi_mi(baslik, True), baslik)
+        for metin in ["Örnek olarak su verilebilir.", "Uygulama alanları çok geniştir.", "Değerlendirme yapmak önemlidir."]:
+            self.assertFalse(calisma_basligi_mi(metin, True), metin)
+        self.assertTrue(konu_basligi_mi("1.2.4. GENETİK MÜHENDİSLİĞİ", True))
+        self.assertFalse(konu_basligi_mi("1.2. ETKİNLİK", True))
+
+    def test_unite_sonu_sorulari_sayfalarca_atlanir(self):
+        soru = [(50, 90, "31. Cisimlerin guzel boyutları verilmiştir.", 11), (50, 110, "A) Yalnız I", 11),
+                (50, 130, "B) Yalnız II", 11), (50, 150, "C) I ve II", 11)]
+        sonuc = self.pdf([(50, 90, "2. ÜNİTE ÖLÇME VE DEĞERLENDİRME SORULARI", 14), (50, 130, "1. Soruyu guzel yanıtlayınız.", 11)],
+                         soru, [(50, 90, "Yeni konuda bitkilerin guzel çiçekleri anlatılmaktadır.", 11)])
+        self.assertEqual([b.sayfa for b in sonuc.bulgular if b.kelime == "guzel"], [3])
+        self.assertEqual(sonuc.etkinlik_sayfalari, [1, 2])
+
+    def test_yeni_konu_basligindan_sonra_denetim_surer(self):
+        sonuc = self.pdf([(50, 90, "SIRA SİZDE", 11), (50, 110, "Soruyu guzel yanıtlayınız.", 11),
+                          (50, 200, "1.2.4. HÜCRE ZARI", 12), (50, 230, "Hücre zarı onemli bir yapıdır.", 11)], tur="sozel")
+        self.assertEqual([b.kelime for b in sonuc.bulgular], ["onemli"])
+
+    def test_yan_yana_sutunlar_karismaz(self):
+        sol = ["Siyaseti denetlemek ve kont-", "rol altında tutmak amacıyla ku-", "rumlar kuruldu ve çalışmaya baş-", "ladı."]
+        sag = ["Çatışmalar bir süre daha sürdü", "ve ülkede yeni bir anayasa hazır", "olunca seçimler yapıldı, meclis", "yeniden açıldı."]
+        yazilar = [(50, 90 + 13 * i, s, 10) for i, s in enumerate(sol)] + [(204, 90 + 13 * i, s, 10) for i, s in enumerate(sag)]
+        self.assertEqual([b.kelime for b in self.pdf(yazilar, tur="sozel").bulgular], [])
+
+    def test_alt_simge_ve_suslu_bas_harf(self):
+        sonuc = self.pdf([(50, 90, "Kuvvet F", 11), (94.5, 92, "net", 6), (110, 90, "ile gösterilir.", 11),
+                          (50, 235, "G", 52), (91, 200, "alileo cisimlerin düşmesini inceledi.", 11)])
+        self.assertEqual([b.kelime for b in sonuc.bulgular], [])
+
+    def test_terimler_ve_yabanci_sozler_hata_sayilmaz(self):
+        for metin in ["Bileşen cos ve sin ile bulunur.", "Bu kodonların sayısı azdır.", "Cisim elektroskopa yaklaştırılır.",
+                      "Buna rail gun teknolojisi denir.", "Küresel konumlama sistemi [global positioning system (globıl pozişıning sisstem)] kullanılır.",
+                      "Baumgartner'ın atlayışı izlendi, Zühal'in kitabı okundu.", "Suyun pH'ı ölçülür.", "1948’de de profesör oldu.",
+                      "General Allenby [Alenbi] orduyu yönetti."]:
+            self.assertEqual([b.kelime for b in denetle(metin)], [], metin)
+
+    def test_gercek_hatalar_hala_bulunur(self):
+        for metin, kelime in [("Tavuk, balık veya fasuleyenin içeriği incelendi.", "fasuleyenin"),
+                              ("Yanal tomucuklarının gelişimi durur.", "tomucuklarının"), ("Bu gorev onemli bir iştir.", "onemli"),
+                              ("Ankara'de yaşıyoruz.", "Ankara'de"), ("Sen de de gel.", "de de"), ("Bakterilerin sayısı konsntrasyonda artar.", "konsntrasyonda")]:
+            self.assertIn(kelime, [b.kelime for b in denetle(metin)], metin)
+
+
 class TerimIsaretleme(unittest.TestCase):
-    """Bilimsel ad ya da terim olabilecek yazım bulguları gizlenmez, yanına not düşülür."""
+    """Bilimsel ad ya da terim olabilecek yazım bulguları hata sayılmaz, ayrıca listelenir."""
 
     def test_italik_ve_sik_gecen_kelimeler(self):
         b = {k: Bulgu(1, 1, "YAZIM", k, "a", "x", k, adet) for k, adet in
@@ -391,7 +457,8 @@ class TerimIsaretleme(unittest.TestCase):
             belge.close()
             sonuc = D.pdf_denetle(yol, tdk_kullan=False, kitap_turu="sayisal")
         bulgular = {b.kelime: b for b in sonuc.bulgular}
-        self.assertTrue(bulgular["medyus"].terim)
+        self.assertNotIn("medyus", bulgular)                 # terim: hata sayılmaz, ayrı listede gösterilir
+        self.assertEqual(sonuc.terimler["medyus"], 1)
         self.assertEqual(bulgular["gecirgen"].terim, "")
 
 

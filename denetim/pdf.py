@@ -14,7 +14,7 @@ import unicodedata
 
 import pymupdf
 
-from .metin import KELIME_RE, adresleri_ort
+from .metin import KELIME_RE, adresleri_ort, tr_kucuk
 
 # Eski Türkçe yazı tiplerinde PDF'ten bozuk çıkan harfler. Bu harfler Türkçede kullanılmaz, o yüzden yalnızca
 # görüldüğü blokta düzeltilir.
@@ -62,6 +62,25 @@ ETKINLIK_RE = re.compile(
     r"|^(?:\d+\.\s*)?(?:Tema\s+)?(?:Sıra Sizde|Konuya Başlarken|Ölçme ve Değerlendirme|Ölçme Değerlendirme|Değerlendirme Soruları|Haydi Uygulayalım|Uygulayalım)"
     r"|^(?:ÖZ DEĞERLENDİRME ÖLÇEĞİ|Öz Değerlendirme Ölçeği|Akran Değerlendirme Formu|[A-ZÇĞİÖŞÜ /]+ ÖZ DEĞERLENDİRME ÖLÇEĞİ)")
 
+# Satırın tamamı bir çalışma başlığıysa (büyük ya da küçük harfle, "1.", "2.11." gibi numarayla): "2.11. KONTROL
+# NOKTASI", "1. ÜNİTE ÖLÇME VE DEĞERLENDİRME SORULARI", "Etkinlik-3", "Performans Görevi". Küçük harfe çevrilmiş
+# satırda aranır.
+_NO = r"^(?:\d+\s*\.\s*)*"
+_SON = r"\s*(?:[-–]?\s*\d+)?\s*[.:]?\s*$"
+CALISMA_SATIRI_RE = re.compile(
+    _NO + r"etkinlik\s*[-–]\s*\d+"
+    r"|^(?:\d+\s*\.\s*)+etkinlik\b"
+    r"|" + _NO + r"(?:(?:tema|ünite|bölüm)\s*(?:sonu)?\s*/?\s*)?ölçme (?:ve )?değerlendirme(?: soruları| çalışmaları| testi)?" + _SON +
+    r"|" + _NO + r"(?:sıra sizde|kontrol noktası|performans görevi|proje görevi|çalışma (?:yaprağı|kâğıdı)|ara değerlendirme"
+    r"|ön değerlendirme|(?:öz|akran|grup) değerlendirme(?: formu| ölçeği)?|öz farkındalık formu|değerlendirme(?: ölçütleri)?"
+    r"|hazırlık (?:çalışmaları|soruları)|kanıt sorgulama|okuyorum|başlarken|neler öğrendim\??)" + _SON +
+    r"|^\d+\s*[-–]\s*\d+\s*\.\s.*\bsoru"                                    # 17-34. açık uçlu soruları cevaplayınız
+    r"|^aşağıdaki (?:çoktan seçmeli|açık uçlu|soru)")
+SAYISAL_SATIRI_RE = re.compile(
+    _NO + r"(?:örnek(?:ler)?|çözüm(?:ler)?|cevap(?:lar)?|uygulama(?: noktası|lar)?|alıştırma(?:lar)?|problem(?:ler)?"
+    r"|deney raporu|araştırma ödevi|teknoloji uygulaması)" + _SON)
+OLCME_RE = re.compile(r"ölçme (?:ve )?değerlendirme|^\d+\s*[-–]\s*\d+\s*\.\s.*\bsoru|çoktan seçmeli|açık uçlu")
+
 
 ICINDEKILER_RE = re.compile(r"(?:\.{3,}|…{2,})\s*\d*\s*$|\t\s*\d+\s*$")
 
@@ -71,7 +90,7 @@ ICINDEKILER_RE = re.compile(r"(?:\.{3,}|…{2,})\s*\d*\s*$|\t\s*\d+\s*$")
 # okuma metni gelir.
 UST_BILGI_RE = re.compile(r"\d+|\d+\.\s*(?:Tema|TEMA)\b(?:\s*[/|–-].*)?|[A-ZÇĞİÖŞÜ][a-zçğıöşü]+")   # 54, "1. Tema / Sayılar", "Yaşam"
 YONERGE_RE = re.compile(r"[a-zçğıöşü](?:ınız|iniz|unuz|ünüz)\b")              # yazınız, inceleyiniz, cevaplayınız
-KONU_BASLIGI_RE = re.compile(r"^\d+\.\d+\.?\s+\S")                            # 1.6. ORGANİK MOLEKÜLLER
+KONU_BASLIGI_RE = re.compile(r"^(?:\d+\.){1,3}\d+\.?\s+[^\W\d_]|^(?:\d+\.){2,4}$")                            # 1.6. ORGANİK MOLEKÜLLER
 
 
 def ayni_kelimeyle_mi(onceki: str, sonraki: str) -> bool:
@@ -108,10 +127,23 @@ def kelime_say(metin: str) -> int:
     return len(KELIME_RE.findall(adresleri_ort(metin.replace(BOLUNME, "").replace(SUSLU, ""))))
 
 
-def etkinlik_devami_mi(satirlar) -> bool:
-    govde = [s[4].strip() for s in satirlar if not UST_BILGI_RE.fullmatch(s[4].strip())]
-    return bool(govde) and bool(MADDE_RE.match(govde[0]) or re.fullmatch(r"\d+[.)]", govde[0])) \
-        and bool(YONERGE_RE.search(" ".join(govde[:3])))
+def etkinlik_devami_mi(satirlar, sayfa_boyu=842, olcme=False) -> bool:
+    """Önceki sayfadaki etkinlik bu sayfada sürüyor mu? Sayfa numaralı bir soruyla ya da yönergeyle başlıyorsa sürer.
+    olcme: ünite sonu soruları. Bunlar sayfalarca sürer ve her sayfa numarayla başlamaz; şıklar, sorular, yönergeler
+    ve boşluk noktaları çoksa sayfa yine soru sayfasıdır."""
+    govde = [s[4].strip() for s in satirlar if not UST_BILGI_RE.fullmatch(s[4].strip())
+             and not re.fullmatch(r"[\W_]*", s[4]) and not (s[3] < sayfa_boyu * 0.065 and len(s[4]) < 60)]
+    if not govde:
+        return False
+    isaret = sum(1 for g in govde if YONERGE_RE.search(g) or g.endswith("?") or re.search(r"\.{6}|…{3}|^[A-E]\)", g))
+    if olcme and isaret >= 3:
+        return True
+    ilk_uc = bool(YONERGE_RE.search(" ".join(govde[:3])))
+    if re.match(r"\d+[.)](?:\s|$)", govde[0]) and not KONU_BASLIGI_RE.match(govde[0]):
+        return ilk_uc or isaret >= 1
+    # "c) Endüstri Alanındaki Uygulamalar" bir konu başlığıdır; harfli madde ancak yönerge ya da soruysa etkinliktir.
+    return bool(MADDE_RE.match(govde[0]) or re.match(r"[çğıöşü]\)\s", govde[0])) and (
+        ilk_uc or any(g.endswith("?") for g in govde[:3]))
 
 
 # Sayısal derslerin (matematik, fizik, kimya, biyoloji) kitaplarında örnek çözümler ve alıştırmalar. Bunlar formül
@@ -129,7 +161,49 @@ def calisma_basligi_mi(metin: str, sayisal: bool) -> bool:
     """Atlanacak bölümün (etkinlik, sayısal kitaplarda örnek ve alıştırma) başlığı mı?"""
     if ICINDEKILER_RE.search(metin):                 # içindekiler satırı ("Ölçme ve Değerlendirme ......84")
         return False
-    return bool(ETKINLIK_RE.search(metin) or (sayisal and SAYISAL_CALISMA_RE.match(metin)))
+    kucuk = tr_kucuk(metin.replace(SUSLU, "").strip())
+    return bool(ETKINLIK_RE.search(metin) or CALISMA_SATIRI_RE.search(kucuk)
+                or (sayisal and (SAYISAL_CALISMA_RE.match(metin) or SAYISAL_SATIRI_RE.match(kucuk))))
+
+
+def konu_basligi_mi(metin: str, sayisal: bool, buyuk=False) -> bool:
+    """Yeni konu başlığı mı? Numaralı (1.1.3. HÜCRE ZARI) ya da metinden belirgin büyük puntolu (Kadere İman).
+    "1.2. ETKİNLİK" konu başlığı değildir."""
+    metin = metin.strip()
+    if calisma_basligi_mi(metin, sayisal):
+        return False
+    return bool(KONU_BASLIGI_RE.match(metin)) or (
+        buyuk and bool(re.match(r"[A-ZÇĞİÖŞÜ]", metin)) and len(re.findall(r"[^\W\d_]{3,}", metin)) >= 2
+        and not YONERGE_RE.search(metin) and not re.search(r"[?:.,;]$|\.{4}", metin))
+
+
+def satir_metni(spanlar) -> str:
+    """Satırın yazısı. Matematik yazı tiplerinin yerine MATEMATIK konur; F, V, t gibi bir simgeye bitişik küçük alt
+    simge (F_net, V_asit, t_ilk) alt çizgiyle ayrılır, yoksa "Fnet" diye bir kelime sanılırdı."""
+    metin, onceki = "", None
+    for s in spanlar:
+        yazi = s["text"]
+        if MATEMATIK_YAZI_TIPI.match(s["font"]) and yazi.strip():
+            yazi = MATEMATIK
+        elif (onceki and s["size"] < onceki["size"] * 0.75 and re.match(r"[^\W\d_]{2,}\s*$", yazi)
+              and re.search(r"(?:^|[\W\d_])[^\W\d_]{1,2}$", metin)):
+            yazi = "_" + yazi
+        metin += yazi
+        if s["text"].strip():
+            onceki = s
+    return re.sub(f"{MATEMATIK}+", MATEMATIK, metin)
+
+
+def bas_harfi_ekle(normal, suslu) -> None:
+    """Paragrafın başındaki birkaç satır boyundaki süslü büyük harf (G + "alileo") kelimesine eklenir."""
+    for harf in [h for h in suslu if re.fullmatch(r"[^\W\d_]", h[4].strip()) and h[4].strip().isupper()]:
+        for i, (satir, buyuk) in enumerate(normal):
+            x0, y0, x1, y1, metin = satir
+            if (harf[3] - harf[1] > 1.8 * (y1 - y0) and harf[1] - 3 <= y0 <= harf[1] + 0.5 * (harf[3] - harf[1])
+                    and -0.3 * (y1 - y0) <= x0 - harf[2] < 0.6 * (y1 - y0) and re.match(r"[a-zçğıöşü]", metin)):
+                normal[i] = ((x0, y0, x1, y1, harf[4].strip() + metin), buyuk)
+                suslu.remove(harf)
+                break
 
 
 def harfleri_duzelt(metin: str) -> str:
@@ -260,9 +334,8 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
     normal, suslu, gorulen, atilan = [], [], [], []
     for blok in sayfa.get_text("dict", flags=bayrak)["blocks"]:
         for l in blok.get("lines", []):
-            metin = "".join(MATEMATIK if MATEMATIK_YAZI_TIPI.match(s["font"]) and s["text"].strip() else s["text"]
-                            for s in l["spans"])
-            metin = re.sub(f"{MATEMATIK}+", MATEMATIK, metin)
+            # Bazı PDF'lerde kelimeler arasında bölünmez boşluk vardır; başlıklar tanınsın diye düz boşluğa çevrilir.
+            metin = satir_metni(l["spans"]).replace("\xa0", " ")
             if vurgulu is not None:
                 for s in l["spans"]:
                     vurgulu_kelimeler(s, vurgulu)
@@ -295,6 +368,7 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
                 atilan.append(tuple(l["bbox"]))
                 continue
             suslu.append((x0, y0, x1, y1, metin, abs(l["dir"][1]) > 0.03))
+    bas_harfi_ekle(normal, suslu)
     suslu_satirlar, atilan = _harf_parcalarini_birlestir(suslu, atilan)
     # Büyük puntolu yay biçimli başlığın son, düz kalan parçası ("…A STR ATEJİSİ") da alınmaz.
     duz = []
@@ -307,22 +381,40 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
     satirlar.sort(key=lambda s: (round(s[1]), s[0]))
 
     # Etkinlik başlığı varsa, başlığın olduğu yerden sayfa sonuna kadar olan metin alınmaz.
+    # Aynı sayfada numaralı yeni bir konu başlığı gelirse (1.1.3. ...) oradan sonrası yine alınır.
     etkinlik_y, suruyor = None, False
     butun_satirlar = satirlar
-    if etkinlik_atla and sayisal and devam and etkinlik_devami_mi(satirlar):
-        konu_y = next((s[1] for s in satirlar if KONU_BASLIGI_RE.match(s[4].strip())), None)
-        satirlar = [s for s in satirlar if konu_y is not None and s[1] >= konu_y - 3]
-        etkinlik_y, suruyor = 0, konu_y is None
     if etkinlik_atla:
-        baslik_y = next((s[1] for s in satirlar if calisma_basligi_mi(s[4].strip(), sayisal)), None)
-        if baslik_y is not None:
-            satirlar = [s for s in satirlar if s[1] < baslik_y - 3]
-            etkinlik_y, suruyor = baslik_y, True
+        # Sözel kitaplarda yalnızca ölçme soruları sonraki sayfada da sürer: öteki etkinliklerden sonra okuma metni gelir.
+        atliyor = (devam if devam and (sayisal or devam == "olcme")
+                   and etkinlik_devami_mi(satirlar, sayfa.rect.height, devam == "olcme") else False)
+        puntolar = sorted(b for (*_, m), b in normal for _ in range(len(m) // 10))
+        orta = puntolar[len(puntolar) // 2] if puntolar else 0
+        buyukler = {m for (*_, m), b in normal if orta and b >= orta * 1.18}
+        etkinlik_y = 0 if atliyor else None
+        olaylar = sorted([(s[1], False) for s in satirlar if konu_basligi_mi(s[4], sayisal, s[4] in buyukler)]
+                         + [(s[1], "olcme" if OLCME_RE.search(tr_kucuk(s[4])) else "etkinlik") for s in satirlar
+                            if calisma_basligi_mi(s[4].strip(), sayisal)], key=lambda o: o[0])
+        kalan = []
+        for s in satirlar:
+            durum = next((d for y, d in reversed(olaylar) if s[1] >= y - 3), atliyor)
+            if not durum:
+                kalan.append(s)
+        if olaylar:
+            etkinlik_y = etkinlik_y if etkinlik_y is not None else next((y for y, d in olaylar if d), None)
+            atliyor = olaylar[-1][1]
+        satirlar, suruyor = kalan, atliyor
     if sayac is not None and len(satirlar) < len(butun_satirlar):
         kalan = {id(s) for s in satirlar}
         sayac["atlanan"] += kelime_say("\n".join(s[4] for s in butun_satirlar if id(s) not in kalan))
 
     parcalar = []
+    # Sütun başları: aynı hizadan başlayan en az üç satır varsa orada bir sütun (ya da tablo sütunu) vardır.
+    baslar = [(s[0], s[1]) for s in satirlar if len(s[4].strip()) > 3]
+
+    def sutun_basi_mi(x, y):
+        return sum(1 for a, b in baslar if abs(a - x) < 1.5 and abs(b - y) < 60) >= 3
+
     for x0, y0, x1, y1, metin in satirlar:
         yukseklik = y1 - y0
         if metin.startswith(SUSLU):                       # süslü başlık başka metne eklenmez
@@ -336,7 +428,13 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
                     and min(x1, p["x1"]) - max(x0, p["x0"]) > 0.3 * min(x1 - x0, p["x1"] - p["x0"]))
 
         def ayni_satir(p):
-            return abs(y0 - p["y0"]) < yukseklik * 0.5 and -2 <= x0 - p["x1"] < yukseklik
+            if not (abs(y0 - p["y0"]) < yukseklik * 0.5 and -2 <= x0 - p["x1"] < yukseklik):
+                return False
+            # Satır tireyle bitiyorsa kelime alt satırda sürer; sağdaki yazı başka bir sütundur. Sağdaki yazı bir
+            # sütun hizasından başlıyorsa da (madde numarası olmayan bir yazının yanında) ayrı sütundur.
+            son = p["metin"].rsplit("\n", 1)[-1].strip()
+            return not (son.endswith(("-", "\xad")) and len(son) > 3) and not (
+                x0 - p["x1"] > yukseklik * 0.2 and len(re.findall(r"[^\W\d_]{2,}", son)) >= 2 and sutun_basi_mi(x0, y0))
 
         adaylar = [p for p in reversed(parcalar) if not p.get("suslu")]
         # Üstteki satır tireyle bitiyorsa bu satır onun devamıdır; yanındaki başka bir sütuna eklenmez.
@@ -403,7 +501,11 @@ def paragraflari_birlestir(parcalar, yakin=False):
                     onceki[2] += metin                                     # İzmir' + de
                 else:
                     # Ayrı bir kutudan ya da sütundan gelen parça: ortak kelime iki kez yazılmış sayılmaz.
-                    onceki[2] += (AYRI_YER if ayni_kelimeyle_mi(onceki[2], metin) else "") + " " + metin
+                    # "Nişastanın yapısı," + "ve tohumlarda": virgülle bağlaç da ayrı yerlerden gelmiştir.
+                    ayri = ayni_kelimeyle_mi(onceki[2], metin) or (onceki[2].endswith(",") and re.match(r"(?:ve|veya)\b", metin))
+                    # Türkçe kitaplarda her ek yeri işaretlenir: yarım kelimeyle başlayan parça ("ken-" / "disine")
+                    # böylece yazım hatası sanılmaz.
+                    onceki[2] += (AYRI_YER if ayri or not yakin else "") + " " + metin
                 continue
         if bekleyen and _acik_kalmis(bekleyen[-1][2]) and not metin.startswith(SUSLU) and SUSLU not in bekleyen[-1][2]:
             bekleyen[-1][2] += (" / " if metin[0].isupper() else " ") + metin

@@ -61,7 +61,8 @@ Hata türlerine göre ayrıntılı sonuç: [testler/olcum_sonucu.md](testler/olc
   - **Sözel ders** (Türkçe, tarih, coğrafya, hayat bilgisi…): bütün kurallar uygulanır.
   - **Sayısal ders** (matematik, fizik, kimya, biyoloji…): formüller, işaretler ve değişkenler hata sayılmaz; örnek çözümler, uygulamalar ve alıştırmalar atlanır.
   - **İngilizce ders:** Türkçe kurallar ve TDK yerine İngilizce sözlük ve İngilizce kurallar kullanılır. Yazım hataları, büyük harf (Monday, English, I), a/an, noktalama ve argo denetlenir. Amerikan ve İngiliz yazımlarının ikisi de doğru sayılır; Türkçe paragraflar atlanır. "Listen and fill in the blanks" gibi yönergelerle başlayan etkinlikler, kelime kutuları, şıklar ve öz değerlendirme tabloları da atlanır; aralarındaki okuma parçaları denetlenir.
-- **Etkinlikleri atlama:** "1. ETKİNLİK", "Sıra Sizde", "Ölçme ve Değerlendirme" gibi bölümler atlanır; bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır.
+- **Etkinlikleri atlama:** Etkinlik, alıştırma, kontrol noktası, çalışma yaprağı, performans görevi ve ünite sonu soruları atlanır; bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır. Sonraki sayfaya taşan sorular da atlanır, yeni konu başlığından sonra denetim yeniden başlar.
+- **Terimler:** sin, cos, kodon, elektroskop gibi terimler `veri/bilim_terimleri.txt` listesinden tanınır. Listede olmayan ama kitapta italik, kalın ya da birkaç kez aynı biçimde yazılan kelimeler terim sayılır ve ayrı bir kutuda gösterilir.
 - **Sayfa aralığı:** Kitabın tamamı yerine yalnızca bir ünite (örneğin 20–45. sayfalar) denetlenebilir.
 - **Tarama özeti:** Kaç kelimenin tarandığı, kaç hata bulunduğu ve o an listede kaçının gösterildiği yazar; süzgeç ya da arama kullanılınca yenilenir.
 - **Taranan / tüm kelimeler:** Kitaptan okunan bütün kelimelerin kaçının denetlendiğini gösterir (örneğin 25.336 / 40.677). Aradaki fark atlanan etkinlikler ve düzgün okunamayan yerlerdir; hata oranı taranan kelimelere göre hesaplanır. Resimlerin içindeki yazılar sayılmaz.
@@ -190,7 +191,7 @@ denetim/                Denetim kodu
   noktalama.py            Noktalama ve tekrar kuralları
   ozel_isim.py            Özel isimleri ayırma
   ingilizce.py            İngilizce kitapların denetimi (Türkçe denetimden ayrı çalışır)
-  terim.py                Terim olabilecek kelimeleri işaretleme
+  terim.py                Terim olabilecek kelimeleri ayırma
   karsilastirma.py        İki baskıyı karşılaştırma
   degerlendirme.py        Hata oranı, puan ve değerlendirme
   sozluk.py               Zemberek ve Hunspell
@@ -201,6 +202,7 @@ veri/                   Kelime listeleri
   argo_listesi.txt        Argo ve uygunsuz kelimeler
   yaygin_yanlislar.txt    Sık yapılan yazım yanlışları (yanlış=doğru)
   ozel_isimler.txt        Büyük harfle başlaması gereken özel isimler
+  bilim_terimleri.txt     Genel sözlüklerde bulunmayan bilim, din ve tarih terimleri
   izinli_kelimeler.txt    Sözlükte olmayan ama doğru kelimeler ("Bu hata değil" ile eklenenler dahil)
   *_en.txt                İngilizce kitaplar için aynı listeler
 sozluk/                 Türkçe ve İngilizce (İngiltere) Hunspell sözlükleri
@@ -241,7 +243,8 @@ Testler hatalı cümlelerde hatanın bulunduğunu, doğru cümlelerde yanlış a
 - Fazladan boşluklar hata sayılmaz.
 - İngilizce kitaplarda dil bilgisi (zamanlar, "she go" gibi özne-yüklem uyumu) denetlenmez; doğruluk oranları yalnızca Türkçe denetim için ölçülmüştür.
 - TDK kapalıyken eski Türkçe terimler (bodun, toygun) ve bazı bilimsel terimler sözlükte bulunmadığı için hata olarak çıkabilir. TDK açıkken bu durum azalır; "Bu hata değil" düğmesiyle de listeye eklenebilir.
-- Sayısal kitaplarda "ÖRNEK" ya da "Uygulama" başlığından sonra sayfanın kalanı atlanır; bölümün nerede bittiği anlaşılamaz.
+- Etkinlik ya da örnek başlığından sonra, yeni bir konu başlığı gelmezse sayfanın kalanı atlanır; bölümün tam nerede bittiği her zaman anlaşılamaz.
+- Terim sayılan bir kelime gerçekte yazım hatası olabilir; bu yüzden ayrı kutuda gösterilir.
 - Metni PDF'ten bozuk çıkan paragraflar denetlenmez; site bu sayfaları ayrıca bildirir.
 - Yüklenen PDF, sayfaları gösterilebilsin diye yalnızca bu bilgisayarda geçici klasörde tutulur; site kapanınca silinir.
 - Taranmış (resim) PDF'ler okunamaz; önce OCR gerekir.

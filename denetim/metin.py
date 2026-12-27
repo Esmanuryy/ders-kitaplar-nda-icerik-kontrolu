@@ -80,6 +80,10 @@ def kelime_parcasi(metin: str, m) -> bool:
     """Tek başına kelime olmayan parçalar: CO2, 1923te, 0'dan, P(A)'yı, "Rafadan Tayfa"nın, -mış,
     Korku-suz-luk, aylik_ucret, café."""
     bas, son = m.start(), m.end()
+    # "Objek\x0ff": yazı tipi "ti" gibi birleşik harfi tanınmayan bir işaret olarak vermiş; kelime tam okunamaz.
+    if any("\ue010" <= h <= "\uf8ff" or h == "\ufffd" or (h < " " and h not in "\t\n\r")
+           for h in metin[max(0, bas - 1):bas] + metin[son:son + 1]):
+        return True
     if bas > 0 and (metin[bas - 1] in "-_" or metin[bas - 1].isalpha()):
         return True
     if son < len(metin) and (metin[son] == "_" or metin[son].isalpha()):

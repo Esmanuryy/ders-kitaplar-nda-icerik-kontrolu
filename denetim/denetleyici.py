@@ -22,7 +22,7 @@ from .ozel_isim import ozel_isimleri_ayir
 from .pdf import AYRI_YER, BOLUNME, KITAP_TURLERI, MATEMATIK, SUSLU, isareti_sil, kelime_say, metin_paragraflari, paragraflari_birlestir, pdf_paragraflari, pdf_parcalari
 from .rapor import Bulgu, bulgulari_birlestir
 from .sozluk import Sozluk, liste_oku, yanlis_sozlugu_oku
-from .terim import terimleri_isaretle
+from .terim import terimleri_ayir, terimleri_isaretle
 from .tdk import TDK, OnbellektenTDK, tdk_guvenilir_mi, toplu_sorgula
 
 PROJE = Path(__file__).resolve().parent.parent
@@ -41,6 +41,7 @@ class KelimeListeleri:
     yanlislar: dict
     ozel_isimler: frozenset
     izinli_kokler: tuple
+    terimler: frozenset = frozenset()
 
 
 @dataclass
@@ -57,6 +58,7 @@ class Sonuc:
     kitap_turu: str = "sozel"    # sozel / sayisal / ingilizce
     kelime_sayisi: int = 0       # denetlenen kelime sayısı (hata oranı için)
     aralik: tuple = None         # yalnızca bir sayfa aralığı denetlendiyse (ilk, son)
+    terimler: Counter = field(default_factory=Counter)       # terim olduğu anlaşılıp hata sayılmayan kelimeler
     atlanan_kelime: int = 0      # denetlenmeyen yerlerdeki kelimeler (etkinlikler, okunamayan paragraflar…)
 
     def sayilar(self) -> dict:
@@ -75,6 +77,7 @@ class Denetleyici:
             yanlislar=yanlis_sozlugu_oku(veri_klasoru / "yaygin_yanlislar.txt"),
             ozel_isimler=frozenset(liste_oku(veri_klasoru / "ozel_isimler.txt")),
             izinli_kokler=tuple(liste_oku(veri_klasoru / "izinli_kelimeler.txt")),
+            terimler=frozenset(k for s in liste_oku(veri_klasoru / "bilim_terimleri.txt") for k in s.split()),
         )
         self._izin_kilidi = threading.Lock()
         self._ingilizce = None        # İngilizce sözlük yalnızca İngilizce kitap denetlenince yüklenir
@@ -141,6 +144,9 @@ class Denetleyici:
             if len(sag) >= 3 and self.sozluk.dogru_yazilmis_mi(tr_kucuk(sag)):
                 # "mü-" + "hesaplarken": alt satır başka bir sütundan gelmiş; kelimenin devamı değil.
                 return f"{sol}- {sag}"
+            if len(sag) >= 3 and self.sozluk.dogru_yazilmis_mi(tr_kucuk(sol)) and len(sol) >= 5:
+                # "atıldı-" + "larda": iki parça ayrı sütunlardan gelmiş; birleşince olmayan bir kelime çıkıyor.
+                return f"{sol}- {sag}"
             return sol + sag
         metin = re.sub(rf"([{HARFLER}]+){BOLUNME}([{HARFLER}]+)", karar, metin).replace(BOLUNME, "")
 
@@ -161,7 +167,7 @@ class Denetleyici:
         i = 1
         while i + 2 < len(parcalar):
             sol, ara, sag = parcalar[i], parcalar[i + 1], parcalar[i + 2]
-            if (ara == " " and sag[0].islower() and not (sol.isupper() and len(sol) > 1)
+            if (ara in (" ", AYRI_YER + " ") and sag[0].islower() and not (sol.isupper() and len(sol) > 1)
                     and not (dogru(sol) and dogru(sag)) and dogru(sol + sag)):
                 parcalar[i:i + 3] = [sol + sag]
                 continue
@@ -294,6 +300,7 @@ class Denetleyici:
                 ilerleme(f"Metin denetleniyor (paragraf {i}/{len(paragraflar)})", 62 + int(36 * i / len(paragraflar)))
         sonuc.bulgular = bulgulari_birlestir(ham)
         terimleri_isaretle(sonuc.bulgular, vurgulu)
+        sonuc.bulgular, sonuc.terimler = terimleri_ayir(sonuc.bulgular)
         sonuc.okunamayan_sayfalar = sorted(set(okunamayan))
         sonuc.sure = round(time.time() - basla, 1)
         return sonuc

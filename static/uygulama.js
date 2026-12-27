@@ -500,6 +500,11 @@
     $("#ozel-baslik").textContent = "Ayrılan özel isimler (" + adlar.length + ") · yazım hatası sayılmadı";
     $("#ozel-liste").textContent = adlar.map(([ad, adet]) => ad + " (" + adet + ")").join(", ");
 
+    const terimler = s.terimler || [];
+    $("#terim-kutu").classList.toggle("gizli", !terimler.length);
+    $("#terim-baslik").textContent = "Terim sayılan kelimeler (" + terimler.length + ") · yazım hatası sayılmadı";
+    $("#terim-liste").textContent = terimler.map(([ad, adet]) => ad + " (" + adet + ")").join(", ");
+
     $("#indir-csv").href = "/indir/" + s.id + "/csv";
     $("#indir-html").href = "/indir/" + s.id + "/html";
     $("#indir-pdf").href = "/indir/" + s.id + "/pdf";

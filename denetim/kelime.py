@@ -3,16 +3,25 @@ Kriter 1 (argo) ve kriter 2 (yazım): metindeki her kelime tek tek incelenir. An
 yazılışı, sözlük kaydı ve TDK'deki etiketi kullanılır.
 """
 
+import difflib
 import itertools
 import re
 
-from .metin import (BIRIMLER, KAYNAKCA_RE, KELIME_RE, UZATMA_RE, BUYUK_HARF, adresleri_ort, baglam_al,
+from .metin import (BIRIMLER, HARFLER, KAYNAKCA_RE, KELIME_RE, UZATMA_RE, BUYUK_HARF, adresleri_ort, baglam_al,
                     cumle_basi_mi, kelime_govdesi, kelime_parcasi, tr_buyuk, tr_buyuk_ilk, tr_kucuk)
+from .pdf import AYRI_YER
 from .ozel_isim import ad_soyad_icinde_mi, ozel_ad_baglami_mi, unlu_uyumu_bozuk_mu
 from .rapor import Bulgu
 
 BUYUK_DENETIM_UZUNLUK = 6   # tamamı büyük harfli kelimelerde bundan kısası kısaltma sayılır (NATO, TBMM)
 ARGO_ONERI = "Yerine resmî ve ders kitabına uygun bir söz kullanın."
+# Okunuşu yazılışıyla aynı olan Türkçe yer adları: ek uyumu yalnızca bunlarda ve veri/ozel_isimler.txt'te denetlenir.
+ILLER = frozenset("""adana adıyaman afyonkarahisar ağrı aksaray amasya ankara antalya ardahan artvin aydın balıkesir
+    bartın batman bayburt bilecik bitlis bolu burdur bursa çanakkale çankırı çorum denizli diyarbakır düzce edirne
+    elazığ erzincan erzurum eskişehir gaziantep giresun gümüşhane hatay ığdır ısparta istanbul izmir karabük karaman
+    kars kastamonu kayseri kırıkkale kırklareli kırşehir kilis kocaeli konya kütahya malatya manisa mardin mersin muğla
+    muş nevşehir niğde ordu osmaniye rize sakarya samsun siirt sinop sivas şanlıurfa şırnak tekirdağ tokat trabzon
+    tunceli uşak van yalova yozgat zonguldak türkiye avrupa asya afrika amerika anadolu trakya""".split())
 # Kesme işaretiyle yazılan eski ve Arapça kökenli kelimeler (okul'da gibi hata sayılmaz)
 KESMELI_KELIMELER = frozenset("""san'at kur'an şe'ir te'lif mes'ul cür'et ma'lum şer'i şer'î sür'at va'd i'tibar
     i'timad i'timâd mes'ele te'sis def'a an'ane ka'be""".split())
@@ -149,6 +158,70 @@ def alinti_icinde_mi(metin: str, konum: int) -> bool:
     return acilis >= 0 and not re.search(r"’(?![a-zçğıöşüâîû])", once[acilis:])
 
 
+# Terime gelebilecek ekler: kodon-ların, stoma-dan, karbohidrat-lardır
+_EK = re.compile(r"(?:l[ae]r|[ıiuü]m[ıiuü]z|[ıiuü]n[ıiuü]z|l[ıiuü]k?|s[ıiuü]z|[nsy]?[ıiuüae]|[nsy]?[ıiuü]n|n?[dt][ae]n?|[dt][ıiuü]r?"
+                 r"|y?l[ae]|n?c[ae]|ki|s[ae]l|l[ae]ş\w*|l[ae]n\w*|m[ae]\w*|[ıiuü]?[lnrş]\w{0,8}|m[ıiuü]ş|n){1,5}")
+
+
+def terim_mi(kucuk: str, terimler) -> bool:
+    """Kelime bilim terimleri listesindeki bir terim ya da onun ekli hâli mi? (kodonların, elektroskopa)"""
+    if kucuk in terimler:
+        return True
+    for i in range(len(kucuk) - 1, 2, -1):
+        kok, ek = kucuk[:i], kucuk[i:]
+        sert = kok[:-1] + {"b": "p", "c": "ç", "d": "t", "ğ": "k"}.get(kok[-1], kok[-1])      # lipidi / lipiti, mastifi
+        if (kok in terimler or sert in terimler) and _EK.fullmatch(ek) and (
+                len(kok) > 3 or re.match(r"l[ae]r", ek) or ek in ("i", "ı", "in", "ın")):
+            return True
+    return False
+
+
+def bozuk_i_mi(govde: str, sozluk) -> bool:
+    """HARITASI, DENIZ: bazı başlık yazı tiplerinde İ harfi I çıkar. I'ların bir kısmı İ okununca doğruysa hata değildir."""
+    yerler = [i for i, h in enumerate(govde) if h == "I"][:6]
+    for secim in itertools.product((False, True), repeat=len(yerler)):
+        harfler = list(govde)
+        for i, degis in zip(yerler, secim):
+            harfler[i] = "İ" if degis else "I"
+        if sozluk.dogru_yazilmis_mi(tr_kucuk("".join(harfler))):
+            return True
+    return False
+
+
+def yabanci_mi(kelime: str, sozluk) -> bool:
+    """Kelime Türkçe değil mi: sözlükte yok ve bilinen bir kelimenin yazım hatasına da benzemiyor."""
+    k = tr_kucuk(kelime)
+    return (len(k) >= 2 and not kelime.isupper() and k not in BIRIMLER and not sozluk.dogru_yazilmis_mi(k)
+            and not sozluk.gecerli_mi(k) and not any(yazim_hatasina_benzer(kelime, o) for o in sozluk.oneriler(k)))
+
+
+def yabanci_soz_icinde_mi(metin: str, m, sozluk) -> bool:
+    """Yabancı bir sözün ya da okunuşunun parçası mı? Kelimenin yazımı Türkçe kurallarına göre denetlenmez.
+      * yanındaki kelime de yabancı:         rail gun, head up display, Canis lupus familiaris
+      * ayraç içinde okunuş:                  global positioning system (globıl pozişıning sisstem), Allenby [Alenbi]"""
+    once, sonra = metin[:m.start()], metin[m.end():]
+    sol, sag = re.search(rf"([{HARFLER}]{{2,}}) $", once), re.match(rf" ([{HARFLER}]{{2,}})", sonra)
+    if any(k and k.group(1).islower() and yabanci_mi(k.group(1), sozluk) for k in (sol, sag)):
+        return True
+    if (sol and m.group()[0].islower() and sol.group(1)[0].isupper() and yabanci_mi(sol.group(1), sozluk)
+            and re.search(r"[(\[]\s*$", once[:sol.start()])):
+        return True                                                        # (Lyciasalamandra antalyana)
+    ac = max(once.rfind("("), once.rfind("["))
+    if ac < 0 or max(once.rfind(")"), once.rfind("]")) > ac:
+        return False
+    kapa = re.search(r"[)\]]", sonra)
+    if not kapa or len(once) - ac + kapa.start() > 90:
+        return False
+    icerik = KELIME_RE.findall(metin[ac + 1:m.end() + kapa.start()])
+    if any(yabanci_mi(k, sozluk) for k in icerik if k != m.group()):
+        return True
+    # Ayraçtan önceki kelime yabancı ya da ayraçtakine okunuşça benziyor: kliring (kıliring), stand-by (sitend-bay)
+    onceki = re.search(rf"([{HARFLER}-]{{2,}})\s*$", metin[:ac])
+    return bool(onceki) and (yabanci_mi(onceki.group(1), sozluk) or (
+        len(icerik) <= 3 and len(m.group()) >= 5 and difflib.SequenceMatcher(
+            None, tr_kucuk(onceki.group(1)), tr_kucuk(metin[ac + 1:m.end() + kapa.start()])).ratio() >= 0.75))
+
+
 def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=frozenset(), matematik=False,
                        pdf=False) -> list[Bulgu]:
     """veri: Denetleyici'nin kelime listeleri (argo, yanlislar, ozel_isimler, izinli_kokler)."""
@@ -198,7 +271,8 @@ def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=
         if dogru is None:
             dogru = next((veri.yanlislar[a] + kucuk[len(a):] for a in adaylar
                           if a in veri.yanlislar and kucuk.startswith(a)), None)
-        if dogru is not None and govde[0].isupper() and ozel_ad_baglami_mi(tarama, m):
+        if dogru is not None and govde[0].isupper() and not govde.isupper() and (
+                ozel_ad_baglami_mi(tarama, m) or re.match(rf"(?: [{BUYUK_HARF}][{HARFLER}]+){{2}}", tarama[m.end():])):
             dogru = None                                                  # Tarım Makinaları Dergisi: kurum adı
         if dogru is not None:
             dogru = tr_buyuk(dogru) if govde.isupper() else tr_buyuk_ilk(dogru) if govde[0].isupper() else dogru
@@ -215,9 +289,22 @@ def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=
         if not tamami_buyuk and re.search(rf"[{BUYUK_HARF}]", govde[1:]) and not sozluk.sozlukte_var_mi(kucuk):
             continue                                                              # iOS, bölümNo, KWrite
         kesmeli = govde != m.group()
+        if tarama[m.start() - 1:m.start()] == "@":
+            continue                                                              # @mehmet: kullanıcı adı
+        if not tamami_buyuk and not sozluk.dogru_yazilmis_mi(kucuk) and terim_mi(kucuk, veri.terimler):
+            continue                                                              # sin, kodonların, elektroskopa
+        if re.fullmatch(rf"[a-zçğıöşü]{{1,2}}[{BUYUK_HARF}]+", govde):
+            continue                                                              # pH'ın, mRNA'nın
+        # PDF'te satırda bölünüp birleşememiş kelimenin iki yarısı: "mikroplas- tikler", "zaman- larda"
+        if (pdf and not sozluk.dogru_yazilmis_mi(kucuk)
+                and ((govde[0].islower() and re.search(rf"(?:^|{AYRI_YER})\s*$", tarama[:m.start()]))   # parça yarım kelimeyle başlıyor
+                     or re.match(r"[-\xad]\s", tarama[m.end():]) or re.search(rf"[{HARFLER}][-\xad]\s+$", tarama[:m.start()]))):
+            continue
+        if kucuk.endswith(("mağa", "meğe", "mağı", "meği")) and len(kucuk) >= 6:
+            continue                                                              # yaşamağa, etmeği: eski metin
         kesmeli_tam = tr_kucuk(m.group()).replace("’", "'")
         buyuk_baslar = govde[0].isupper() and not tamami_buyuk
-        if tamami_buyuk and (kesmeli or sozluk.gecerli_mi(kucuk) or sozluk.gecerli_mi(tr_kucuk(govde.replace("I", "İ")))):
+        if tamami_buyuk and (kesmeli or sozluk.gecerli_mi(kucuk) or bozuk_i_mi(govde, sozluk)):
             continue                                       # TÜRKİYE'DE, BÖLÜM; STRATEJIK: PDF'te İ harfi I çıkmış
 
         # (c) Özel isimler
@@ -225,6 +312,7 @@ def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=
             # Ankara'de: özel isim doğru ama kesmeden sonraki ek ünlü uyumuna aykırı
             ek = re.split(r"['’]", m.group(), maxsplit=1)[-1]
             if (sozluk.ozel_isim_mi(kucuk) and not re.search(r"[qwx]", kucuk) and not sozluk.gecerli_mi(kesmeli_tam)
+                    and (kucuk in veri.ozel_isimler or kucuk in ILLER)          # Baumgartner'ın, Zühal'in doğrudur
                     and unlu_uyumu_bozuk_mu(govde, ek) and not ozel_ad_baglami_mi(tarama, m)):
                 bulgu("YAZIM", m.group(), "Özel isme gelen ek, ismin son hecesine uymuyor (ünlü uyumu bozuk).",
                       "Eki ünlü uyumuna göre düzeltin (Ankara'da, Ahmet'e gibi).", m)
@@ -290,7 +378,8 @@ def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=
         # ahmet, ankarada: özel isim küçük harfle yazılmış (kitablarını gibi yazım hatası da olabilir)
         # Yalnızca veri/ozel_isimler.txt listesindeki adlar için bildirilir; sözlükte özel isim olarak da geçen
         # sıradan kelimeler (grid, drone, mehir, yörük) hata sayılmaz.
-        listede = kucuk in veri.ozel_isimler or any(a in veri.ozel_isimler for a in adaylar)
+        listede = ((kucuk in veri.ozel_isimler or any(a in veri.ozel_isimler for a in adaylar))
+                   and not yabanci_soz_icinde_mi(tarama, m, sozluk))
         if not tamami_buyuk and not buyuk_baslar and listede and sozluk.ozel_isim_mi(kucuk):
             if kopmus_parca_mi():
                 continue
@@ -309,6 +398,19 @@ def kelimeleri_denetle(sayfa, par_no, metin, veri, sozluk, tdk=None, belge_ozel=
 
         # Türkçede hiçbir kelime ğ ile başlamaz: "ğundan" satırda bölünmüş bir kelimenin parçasıdır.
         if kucuk[0] == "ğ":
+            continue
+
+        if yabanci_soz_icinde_mi(tarama, m, sozluk):
+            continue
+        # Ünsüz yumuşaması tartışmalı uzun yabancı kelimeler: elektrotudur, periskopundan. Yazım yanlışı denemez.
+        if any(kucuk[i] in "pçtk" and i >= 7 and sozluk.dogru_yazilmis_mi(kucuk[:i + 1])
+               and sozluk.dogru_yazilmis_mi(kucuk[:i] + {"p": "b", "ç": "c", "t": "d", "k": "ğ"}[kucuk[i]] + kucuk[i + 1:])
+               for i in range(len(kucuk) - 1)):
+            continue
+        # PDF'te aynı paragraftaki öbür yarısı başka bir satıra karışmış kelime: "ihtiya" ... "cını"
+        if pdf and any(len(k) >= 3 and not sozluk.dogru_yazilmis_mi(tr_kucuk(k))
+                       and (sozluk.dogru_yazilmis_mi(tr_kucuk(k) + kucuk) or sozluk.dogru_yazilmis_mi(kucuk + tr_kucuk(k)))
+                       for k in set(re.findall(rf"[{HARFLER}]+", tarama)) if tr_kucuk(k) != kucuk):
             continue
 
         oneriler = yazim_onerileri(kucuk, sozluk, None if tdk_ulasilamadi else tdk)

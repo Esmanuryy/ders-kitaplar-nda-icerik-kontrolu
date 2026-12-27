@@ -1,0 +1,65 @@
+# Ders kitaplarında geçen, genel sözlüklerde bulunmayan doğru terimler (kök hâliyle, küçük harfle).
+# Ekli hâlleri de kabul edilir (kodon -> kodonların). Listeyi genişletebilirsiniz.
+
+# --- Matematik ve fizik kısaltmaları ---
+sin cos tan cot sec cosec csc arcsin arccos arctan log ln lim max min mod obeb okek ebob ekok
+
+# --- Fizik ---
+joule newton watt volt amper ohm coulomb farad henry tesla weber hertz pascal kelvin candela lümen lüks becquerel
+baryon mezon hadron lepton kuark gluon bozon fermiyon nötrino pozitron müon foton fotonik fonon graviton
+elektroskop elektrot elektrotlar solenoid toroid helezonik loop dedektör transformatör reosta diyot fotodiyot
+transistör kapasitör kondansatör indüktans reaktans empedans rezonans soğurul soğurum soğurgan soğur saçınım girişim
+kırınım fotoelektrik termoelektrik piezoelektrik ferromanyetik paramanyetik diyamanyetik süperiletken yarıiletken
+florışıma flüoresan floresan fosforesans lüminesans spektrometre spektroskop interferometre akselerometre jiroskop
+barometre manometre altimetre dinamometre kalorimetre higrometre voltmetre ampermetre galvanometre multimetre
+eylemsizlik öteleme sığa özkütle özısı ivmeölçer periskop oküler objektif maglev koklear implant tork
+nükleon izotop izobar izoton izomer plazma adyabatik izotermal izobarik izokorik entropi entalpi
+
+# --- Kimya ---
+tepken tepkenler elementel endotermik ekzotermik titrasyon titrant erlenmayer beherglas büret pipet mezür
+otoiyonizasyon amfoter anot katot elektroliz elektrolit galvanik katyon anyon hidronyum hidroksit
+sitrat silika silikat iyodat iyodür kromat dikromat permanganat manganat asetat oksalat tartarat nitrit nitrür
+sülfid sülfit sülfür fosfit fosfür klorür klorit klorat perklorat hipoklorit bromür bromat florür karbür borat hidrür
+peroksit süperoksit oranj fenolftalein bromtimol alizarin turnusol lugol lügol benedict fehling biüret
+alkan alken alkin alkil alkol aldehit keton ester eter amin amid aromatik alifatik benzen toluen naftalin fenol
+metan etan propan bütan pentan hekzan heptan oktan nonan dekan eten propen büten etin propin etilen asetilen
+polimer polimerik monomer dimer trimer oligomer kopolimer polietilen polipropilen polistiren nanotüp grafen fulleren
+ferrik ferro kuprik kupro piroliz hidroliz elektronegatif elektropozitif orbital hibrit hibritleşme molalite molarite
+kondüktometre kromatografi santrifüj dekantasyon süblimleşme koligatif osmotik azeotrop koloit aerosol
+mikroplastik nanoplastik nanopartikül nanokapsül nanoteknoloji biyoplastik biyoyakıt
+
+# --- Biyoloji ---
+karbohidrat lipid lipit pürin pirimidin primidin adenin guanin sitozin timin urasil nükleotid nükleotit nükleozit
+kodon antikodon ligaz polimeraz helikaz proteaz lipaz amilaz maltaz laktaz sükraz pepsin tripsin papain sentaz sentetaz
+nükleaz restriksiyon endonükleaz katalaz kinaz fosfataz üreaz selülaz topoizomeraz transkriptaz hidrolaz
+alanin arjinin asparajin aspartik sistein glutamin glutamik glisin histidin izolösin lösin lizin metiyonin fenilalanin
+prolin serin treonin triptofan tirozin valin niasin tiamin riboflavin biyotin kobalamin retinol tokoferol askorbik
+lutein likopen karoten karotenoid karotenoit ksantofil klorofil fikobilin antosiyanin kitin süberin kütin lignin pektin
+stoma stomalar ksilem floem trake trakeit endodermis epidermis ekzodermis perisikl kaspari kambiyum kütikula mezofil
+parankima kollenkima sklerenkima meristem korteks lentisel hidatot stolon rizom tuber koleoptil oksin giberellin
+sitokinin absisik etilen nasti tropizma tropizm fototropizma gravitropizma geotropizma hidrotropizma kemotropizma
+tigmotropizma haptotropizma travmatropizma fotonasti termonasti tigmonasti sismonasti niktinasti
+mayoz mitoz haploid haploit diploid diploit triploid poliploid sinerjit antipot megaspor mikrospor polen endosperm
+mikropil pistil karpel petal sepal stamen anter filament ovaryum ovaryumlar stigma stilus monoik dioik agregat
+hif miselyum misel mantar liken mikoriza petri saprofit parazitik mutualizm kommensalizm amensalizm
+domain protista arke arkea bakteriyofaj faj fajlar plazmit plazmid kapsid pilus kamçı flagellum
+amip öglena paramesyum plazmodyum moli mastif zerda komodo anemone gekko geko komünite popülasyon biyom biyosfer
+aerob anaerob aerobik anaerobik fotoototrof kemoototrof heterotrof ototrof kemosentez fotosistem tilakoit tilakoid
+stroma granum krista matriks sitozol ribozom lizozom peroksizom vakuol sentrozom sentriyol kromatin kromatit
+kromozom histon nükleozom replikasyon transkripsiyon translasyon rekombinant klonlama transgenik epigenetik
+agar agaroz jel elektroforez kondrosit osteosit eritrosit lökosit trombosit nöron aksakson dendrit miyelin
+endositoz ekzositoz fagositoz pinositoz osmoz difüzyon plazmoliz deplazmoliz turgor hemoliz
+siyanobakteri streptokok stafilokok pnömokok streptokokus lupus alveol nefron glomerulus bronşiyol
+simbiyoz endosimbiyotik endosimbiyoz takson taksonomi filogenetik homolog analog
+
+# --- Din kültürü ---
+suhuf risalet nübüvvet gayb gayba birr heva hanif hanifler hadari hadariler hadarilik bedevilik nifas tebyin tevbe
+kelimeişehadet kelimeitevhit münker nekir hamideh rabbena sallallahü aleyhi vesellem sünen müsned tefsir tilavet tecvit fıkıh kelam akaid
+tezkiye tezekkür infak ihsan ihlas takva mükellef mendup müstehap mekruh vitir teravih sahur iftar fitre fidye
+
+# --- Tarih ve eski yazımlar ---
+yahud intac faide katiyyen gülzar tebaa mebus mebusan ayan nezaret nazır sadaret tanzimat meşrutiyet müstenit
+fırka fırkacılık kapitülasyon mütareke muhtıra kliring fanzin
+
+# --- Bilişim ---
+rock podcast blog vlog hashtag emoji fiber hologram drone sensör simülasyon karekod

@@ -20,7 +20,7 @@ KURALLAR = [
                 r"|(?!(?:pdf|docx?|txt|html?|py|jpe?g|png|xlsx?|js|json|css|ts|java|cpp|xml|sql)\b)(?![a-zçğıöşü]+\()[a-zçğıöşü]{2})"),
      "Cümle sonundaki noktadan sonra bir boşluk bırakılır.",
      lambda s: ". "),
-    (re.compile(r"(?<![.!?…])\.\.(?![.…])"),
+    (re.compile(r"(?<![.!?…])\.\.(?![.…\d])"),
      "İki nokta yan yana kullanılmaz. Ya tek nokta ya da üç nokta (…) kullanılır.",
      lambda s: "."),
     (re.compile(r"(?<=[^\s.])\.{4}(?!\.)(?!\s*\d)"),        # ".... tane" boşluk doldurma noktalarıdır
@@ -35,7 +35,7 @@ KURALLAR = [
     (re.compile(rf"(?<=[{H}]{{4}})\((?=[^)]*\s)(?![a-zA-Z]\s*[,)])"),     # Kesiştir(f, g) gibi fonksiyonlar hariç
      "Açılan parantezden önce bir boşluk bırakılır.",
      lambda s: " ("),
-    (re.compile(r"\)(?=[a-zçğıöşü]{3,})"),
+    (re.compile(r"\)(?=[a-zçğıöşü]{3,})(?!l[ae]r[ıi]?\w*\b|n[ıiuü]n\b|[dt][ae]n\b)"),        # (yer)lerini
      "Kapanan parantezden sonra bir boşluk bırakılır.",
      lambda s: ") "),
     (re.compile(r",(?=\s+(?:ve|veya)\b(?!\s*,))"),
@@ -114,8 +114,13 @@ def noktalama_bul(sayfa, par_no, metin, sozluk, pdf=False) -> list[Bulgu]:
     def ekle(kelime, aciklama, oneri, bas, son):
         bulgular.append(Bulgu(sayfa, par_no, "NOKTALAMA", kelime, aciklama, oneri, baglam_al(metin, bas, son)))
 
+    # Alıntılanan edebî metinde yazar iki noktayı bilerek kullanmış olabilir: aynı paragrafta üç kez ve daha çok
+    # geçiyorsa bu yazarın üslubudur ("Lâkin.. çok yavaş da olsa.. tarih değişiyor..").
+    uslup = len(re.findall(r"(?<!\.)\.\.(?!\.)", tarama)) >= 3
     for kural, aciklama, duzelt in KURALLAR:
         for m in kural.finditer(tarama):
+            if uslup and m.group() == "..":
+                continue
             if m.group()[0] in "!?" and UZATMA_RE.search(re.search(r"\S*$", tarama[:m.start()]).group()):
                 continue                                         # İnanılmaaaaz!!: bilerek uzatılmış söz
             bas, acikla = m.start(), aciklama
@@ -165,6 +170,8 @@ def noktalama_bul(sayfa, par_no, metin, sozluk, pdf=False) -> list[Bulgu]:
     for onceki, simdiki in zip(kelimeler, kelimeler[1:]):
         if (tr_kucuk(onceki.group()) == tr_kucuk(simdiki.group()) and len(onceki.group()) > 1
                 and metin[onceki.end():simdiki.start()].strip() == ""
+                # 1948'de de, 5'te de: ilki ek, ikincisi "dahi" anlamındaki bağlaçtır; doğru yazımdır.
+                and not (tr_kucuk(onceki.group()) in ("de", "da") and tarama[onceki.start() - 1:onceki.start()] in ("'", "’"))
                 and not (onceki.group()[0].isupper() and simdiki.group()[0].isupper())   # tablo başlığı: Temanın Temanın
                 and not (onceki.group()[0].isupper() and not sozluk.gecerli_mi(tr_kucuk(simdiki.group())))   # Cossus cossus
                 and not ikileme_olabilir(tr_kucuk(onceki.group()), sozluk)):

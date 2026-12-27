@@ -28,7 +28,6 @@ orospu
 # --- Ders kitabına uygun olmayan gündelik konuşma dili ---
 kanka
 valla
-vallahi
 bişey
 yav
 lan

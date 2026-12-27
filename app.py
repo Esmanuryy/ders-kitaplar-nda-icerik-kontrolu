@@ -93,6 +93,7 @@ def sonucu_hazirla(is_id: str, sonuc) -> dict:
         "toplam_bulgu": len(sonuc.bulgular),
         "kesildi": len(sonuc.bulgular) > MAX_GOSTERILEN_BULGU,
         "ozel_isimler": sonuc.ozel_adlar.most_common(),
+        "terimler": sonuc.terimler.most_common(),
         "okunamayan_sayfalar": sonuc.okunamayan_sayfalar,
         "etkinlik_sayfalari": sonuc.etkinlik_sayfalari,
         "degerlendirme": degerlendir(sonuc),

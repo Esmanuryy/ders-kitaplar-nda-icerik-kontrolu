@@ -2,14 +2,17 @@
 Terim olabilecek yazım bulgularını işaretler.
 
 Sayısal ders kitaplarında (biyoloji, kimya...) sözlükte olmayan bilimsel adlar ve terimler çok geçer: Canis
-familiaris, pürin, guanin. Bunlar gizlenmez, çünkü gerçek bir yazım hatası da olabilirler; bulgunun yanına
-"terim olabilir" notu ve nedeni yazılır. Karar kitabı inceleyen kişide kalır.
+familiaris, pürin, guanin. Türkçe kitaplarda bunlar hata listesinden çıkarılır ve "terim sayılan kelimeler" diye
+ayrıca gösterilir; böylece kitabı inceleyen kişi onlara da bakabilir.
 
 İki ipucu kullanılır:
   * Kelime kitapta italik ya da kalın yazılmış (bilimsel adlar italik, tanımı yapılan terimler kalın yazılır).
   * Kelime kitapta ekleriyle birlikte birkaç kez aynı biçimde geçiyor. Gerçek yazım hataları genellikle bir kez
     olur; aynı biçimde tekrar tekrar yazılan kelime büyük olasılıkla bilerek öyle yazılmıştır.
 """
+
+import re
+from collections import Counter
 
 from .metin import kelime_govdesi, tr_kucuk
 
@@ -44,3 +47,20 @@ def terimleri_isaretle(bulgular, vurgulu=frozenset()) -> None:
             b.terim = VURGULU_NEDEN
         elif aile[kok] >= EN_AZ_TEKRAR:
             b.terim = TEKRAR_NEDENI.format(aile[kok])
+
+
+HARF_YANLISI = str.maketrans("ıöüşçğâîû", "iouscgaiu")
+
+
+def terimleri_ayir(bulgular):
+    """Terim olabilecek "sözlükte yok" bulgularını hata listesinden ayırır. Döndürür: (kalan bulgular, {terim: adet}).
+    Yalnızca Türkçe harf farkı olan kelimeler (gecirgen / geçirgen) terim değil yazım hatasıdır; listede kalır."""
+    kalan, terimler = [], Counter()
+    for b in bulgular:
+        sade = tr_kucuk(b.kelime).translate(HARF_YANLISI)
+        harf_yanlisi = any(tr_kucuk(o).translate(HARF_YANLISI) == sade for o in b.oneri.split(", "))
+        if b.terim and re.search(r"sözlükte (?:bulunamadı|yok)", b.aciklama) and not harf_yanlisi:
+            terimler[b.kelime] += b.adet
+        else:
+            kalan.append(b)
+    return kalan, terimler

@@ -63,7 +63,7 @@ def harf_hatalari_bul(sayfa, par_no, metin, ozel_isimler, sozluk, matematik=Fals
             tr_buyuk_ilk(kelime))
 
     for m in KELIME_RE.finditer(tarama):
-        if kelime_parcasi(tarama, m):
+        if kelime_parcasi(tarama, m) or tarama[m.start() - 1:m.start()] == "@":    # @mehmet: kullanıcı adı
             continue
         govde = re.split(r"['’]", m.group())[0]
         kucuk = tr_kucuk(govde)
@@ -75,7 +75,8 @@ def harf_hatalari_bul(sayfa, par_no, metin, ozel_isimler, sozluk, matematik=Fals
         # 4) Kelimenin ortasında yanlış büyük harf (oKul, kitapLar). JavaScript gibi özel adlar ve MySQL gibi
         #    birden çok büyük harfli kısaltmalar elenir.
         if (len(govde) >= 5 and sozluk.gecerli_mi(kucuk) and not sozluk.ozel_isim_mi(kucuk)   # IoT, loT: kısaltma
-                and len(re.findall(rf"[{BUYUK_HARF}]", govde[1:])) == 1):
+                and len(re.findall(rf"[{BUYUK_HARF}]", govde[1:])) == 1
+                and not (pdf and "J" in govde[1:])):      # bazı başlık yazı tiplerinde j harfi J çıkar: MesaJlar
             if re.match(rf"^[{KUCUK_HARF}]+[{BUYUK_HARF}]", govde):
                 ekle(m.start(), m.start() + len(govde), govde, "Kelimenin ortasında büyük harf kullanılmaz.",
                      kucuk)

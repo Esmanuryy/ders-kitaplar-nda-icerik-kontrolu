@@ -59,6 +59,7 @@ def html_yaz(sonuc, yol):
         for b in sonuc.bulgular)
     sayilar = " · ".join(f"{KRITER_ADLARI[k]}: {v}" for k, v in sonuc.sayilar().items())
     ozel = ", ".join(f"{e(a)} ({n})" for a, n in sonuc.ozel_adlar.most_common()) or "yok"
+    terimler = ", ".join(f"{e(a)} ({n})" for a, n in sonuc.terimler.most_common()) or "yok"
     okunamayan = ", ".join(map(str, sonuc.okunamayan_sayfalar)) or "yok"
     etkinlik = sayfa_listesi(sonuc.etkinlik_sayfalari) or "yok"
     d = degerlendir(sonuc)
@@ -92,6 +93,7 @@ tr.argo td:nth-child(2){{color:#b30a11;font-weight:bold}}h2{{font-size:17px;marg
 <h2>Değerlendirme</h2>
 {degerlendirme}
 <p><b>Ayrılan özel isimler (hata sayılmadı):</b> {ozel}</p>
+<p><b>Terim sayılan kelimeler (hata sayılmadı):</b> {terimler}</p>
 <p><b>Etkinlik ve çalışma bölümü atlanan sayfalar:</b> {etkinlik}</p>
 <p><b>Metni okunamayan sayfalar (denetlenmedi):</b> {okunamayan}</p>
 <table><tr><th>Sayfa</th><th>Tür</th><th>Kelime</th><th>Açıklama</th><th>Öneri</th><th>Tekrar</th><th>Geçtiği sayfalar</th><th>Bağlam</th></tr>
@@ -148,6 +150,7 @@ sayfa başına <b>{sayi_yaz(d['sayfa_basina'])}</b> hata</p>
 
 <h2>Bulgular ({len(sonuc.bulgular)})</h2>
 {('<table class="liste"><tr><th class="sag">Sayfa</th><th>Tür</th><th>Kelime</th><th>Neden hata?</th><th>Doğrusu / öneri</th><th class="sag">Kez</th></tr>' + satirlar + '</table>') if satirlar else '<p>Hata bulunamadı.</p>'}
+{('<p class="not">Terim sayılan kelimeler (hata sayılmadı): ' + e(", ".join(sonuc.terimler)) + '</p>') if sonuc.terimler else ''}
 """
     css = f"""
 @font-face {{ font-family: rapor; src: url({normal}); }}
