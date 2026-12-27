@@ -14,6 +14,7 @@ import unicodedata
 
 import pymupdf
 
+from .etkinlik import sorulari_ayikla
 from .metin import KELIME_RE, adresleri_ort, tr_kucuk
 
 # Eski Türkçe yazı tiplerinde PDF'ten bozuk çıkan harfler. Bu harfler Türkçede kullanılmaz, o yüzden yalnızca
@@ -140,6 +141,10 @@ def etkinlik_devami_mi(satirlar, sayfa_boyu=842, olcme=False) -> bool:
              and not re.fullmatch(r"[\W_]*", s[4]) and not (s[3] < sayfa_boyu * 0.065 and len(s[4]) < 60)]
     if not govde:
         return False
+    # "3. Bir Peygamber Tanıyorum: Hz. Yusuf (as)": numaralı konu başlığı, altındaki giriş sorusu onu etkinlik yapmaz.
+    if not olcme and len(govde) > 1 and re.match(r"\d+\.\s*[A-ZÇĞİÖŞÜ]", govde[0]) and len(govde[0]) < 60 and not re.search(
+            r"[.?!:,]$", govde[0]) and re.match(r"[“\"A-ZÇĞİÖŞÜ]", govde[1]):
+        return False
     isaret = sum(1 for g in govde if YONERGE_RE.search(g) or g.endswith("?") or re.search(r"\.{6}|…{3}|^[A-E]\)", g))
     if olcme and isaret >= 3:
         return True
@@ -162,11 +167,51 @@ SAYISAL_CALISMA_RE = re.compile(
 KITAP_TURLERI = {"sozel": "Sözel ders", "sayisal": "Sayısal ders", "ingilizce": "İngilizce ders"}
 
 
+# Edebiyat, Türkçe ve sosyal kitaplarında okuma metninin çevresindeki soru bölümleri. Satırın tamamı bu başlık olmalıdır.
+# Soruları sonraki sayfada da sürer.
+SORU_BOLUMU_RE = re.compile(
+    _NO + r"(?:hazırlık|hazırlık vakti|(?:metne|temaya|ünitemize|üniteye) hazırlanalım|temaya başlarken|metni anlama ve çözümleme"
+    r"|metni anlayalım|dil bilgisi|(?:[a-e]\)\s*)?uygulama|fark edelim|söz varlığımız|birlikte çalışalım|düşünelim(?: paylaşalım)?"
+    r"|karşılaştıralım|değerlendirelim|uygulayalım|(?:yazma|konuşma) vakti"
+    r"|ders dışı etkinlik|çıkış kartı|kontrol listesi|gözlem formu|sorular|etkinlikler"
+    r"|(?:[\w/]+ ){0,4}(?:değerlendirebilme|yönetebilme|oluşturabilme|uygulayabilme|çözümleyebilme))" + _SON +
+    # "Aşağıdaki metinden yararlanarak soruları cevaplayınız.": altındaki kısa metin de sorunun parçasıdır.
+    r"|^(?:aşağıda|yukarıda|okuduğunuz)\w*\s.*\b(?:soru|çalışma)\w*\s.*(?:cevaplay|yanıtlay|yap)(?:ınız|alım)\b")
+# Konu anlatımının ortasında çerçeve içinde duran etkinlikler: yalnızca çerçevenin içi atlanır.
+KUTU_ETKINLIGI_RE = re.compile(_NO + r"(?:düşünelim|değerlendirelim|tamamlayalım|yorumlayalım|yazalım|bulalım|listeleyelim|tartışalım|araştıralım|eşleştirelim)" + _SON)
+# Soru bölümünü bitiren, altında denetlenecek metin bulunan başlıklar
+OKUMA_BASLIGI_RE = re.compile(
+    _NO + r"(?:metni okuyalım|okuma metni|ara metin|okuyalım|(?:yazar|şair)ın biyografisi|bilgi (?:köşesi|kutusu)|hatırlayalım"
+    r"|keşfedelim|öğrenelim|metinde geçen bazı kelime ve kelime grupları|metin ve türle ilgili açıklamalar)" + _SON)
+
+
+def etkinlik_kutusu(sayfa, satir):
+    """Başlığı çevreleyen (ya da başlığın hemen altından başlayan) çerçeve; çerçeve yoksa None."""
+    x0, y0, x1, y1 = satir[:4]
+    kutular = [r for r in (c["rect"] for c in sayfa.get_drawings())
+              if r.x0 <= x0 + 5 and r.x1 >= x1 and abs(r.y0 - y0) < 40 and r.y1 > y1 + 25 and r.width > sayfa.rect.width * 0.25
+              and r.height < sayfa.rect.height * 0.7]
+    return min(kutular, key=lambda r: r.y1, default=None)
+
+
+def soru_bolumu_mu(metin: str) -> bool:
+    return not ICINDEKILER_RE.search(metin) and bool(SORU_BOLUMU_RE.search(tr_kucuk(metin.replace(SUSLU, "").strip())))
+
+
+def okuma_basligi_mi(metin: str, buyuk: bool, hazirlik: bool) -> bool:
+    """Okuma metninin başlığı mı? Bilinen bir başlık ya da (sayfada "Hazırlık" soruları varsa) büyük puntolu, tamamı büyük harfli ad: RİCAT, 3 HARİTA"""
+    metin = metin.replace(SUSLU, "").strip()
+    return bool(OKUMA_BASLIGI_RE.search(tr_kucuk(metin))
+                or buyuk and hazirlik and re.fullmatch(r"(?:\d+\s*\W?\s*)?[A-ZÇĞİÖŞÜÂÎÛ’'\- ]{3,}[.…?!]*", metin) and not re.search(r"ÜNİTE|TEMA", metin))
+
+
 def calisma_basligi_mi(metin: str, sayisal: bool) -> bool:
     """Atlanacak bölümün (etkinlik, sayısal kitaplarda örnek ve alıştırma) başlığı mı?"""
     if ICINDEKILER_RE.search(metin):                 # içindekiler satırı ("Ölçme ve Değerlendirme ......84")
         return False
     kucuk = tr_kucuk(metin.replace(SUSLU, "").strip())
+    if not sayisal and soru_bolumu_mu(metin):
+        return True
     return bool(ETKINLIK_RE.search(metin) or CALISMA_SATIRI_RE.search(kucuk)
                 or (sayisal and (SAYISAL_CALISMA_RE.match(metin) or SAYISAL_SATIRI_RE.match(kucuk))))
 
@@ -431,20 +476,43 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
     butun_satirlar = satirlar
     if etkinlik_atla:
         # Sözel kitaplarda yalnızca ölçme soruları sonraki sayfada da sürer: öteki etkinliklerden sonra okuma metni gelir.
-        atliyor = (devam if devam and (sayisal or devam == "olcme")
+        atliyor = (devam if devam and (sayisal or devam in ("olcme", "soru"))
                    and etkinlik_devami_mi(satirlar, sayfa.rect.height, devam == "olcme") else False)
         puntolar = sorted(b for (*_, m), b in normal for _ in range(len(m) // 10))
         orta = puntolar[len(puntolar) // 2] if puntolar else 0
         buyukler = {m for (*_, m), b in normal if orta and b >= orta * 1.18}
+        irice = {m for (*_, m), b in normal if orta and b >= orta * 1.05}
         etkinlik_y = 0 if atliyor else None
-        olaylar = sorted([(s[1], False) for s in satirlar if konu_basligi_mi(s[4], sayisal, s[4] in buyukler)]
-                         + [(s[1], "olcme" if OLCME_RE.search(tr_kucuk(s[4])) else "etkinlik") for s in satirlar
+        ust = sayfa.rect.height * 0.075                    # sayfa üstündeki ünite adı ("ŞİİR") soru bölümünü bitirmez
+        hazirlik = any(re.fullmatch(r"hazırlık(?: vakti)?", tr_kucuk(s[4].strip())) for s in satirlar)
+        olaylar = sorted([(s[1], False) for s in satirlar if not (atliyor == "soru" and s[1] < ust)
+                          and (konu_basligi_mi(s[4], sayisal, s[4] in buyukler)
+                               or not sayisal and s[1] >= ust and okuma_basligi_mi(s[4], s[4] in irice, hazirlik)
+                               and not calisma_basligi_mi(s[4], sayisal))]
+                         + [(s[1], "olcme" if OLCME_RE.search(tr_kucuk(s[4])) else
+                             "soru" if not sayisal and soru_bolumu_mu(s[4]) else "etkinlik") for s in satirlar
                             if calisma_basligi_mi(s[4].strip(), sayisal)], key=lambda o: o[0])
+        cercevede = set()                                        # çerçeveli etkinliğin satırları; yanındaki metin kalır
+        for s in satirlar if not sayisal else ():
+            kutu = etkinlik_kutusu(sayfa, s) if KUTU_ETKINLIGI_RE.search(tr_kucuk(s[4].replace(SUSLU, "").strip())) else None
+            if kutu:
+                ici = [t for t in satirlar if t is s or kutu.x0 - 3 <= (t[0] + t[2]) / 2 <= kutu.x1 + 3
+                       and s[1] - 2 <= (t[1] + t[3]) / 2 <= kutu.y1 + 3]
+                # "Düşünelim: Metinden yararlanarak soruyu cevaplayınız.": çerçeve yalnızca yönergedir, etkinlik altında sürer.
+                if soru_bolumu_mu(s[4]) and any(re.search(r"\b(?:soru|etkinlik)\w* (?:cevaplay|yanıtlay|yap)", tr_kucuk(t[4]))
+                                                for t in ici):
+                    continue
+                cercevede |= {id(t) for t in ici}
+                olaylar = [o for o in olaylar if all(o[0] != t[1] for t in ici)]
         kalan = []
         for s in satirlar:
+            if id(s) in cercevede:
+                continue
             durum = next((d for y, d in reversed(olaylar) if s[1] >= y - 3), atliyor)
             if not durum:
                 kalan.append(s)
+        if cercevede:
+            etkinlik_y = min(s[1] for s in satirlar if id(s) in cercevede)
         if olaylar:
             etkinlik_y = etkinlik_y if etkinlik_y is not None else next((y for y, d in olaylar if d), None)
             atliyor = olaylar[-1][1]
@@ -574,11 +642,16 @@ def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sa
             sayfa = belge[sayfa_no - 1]
             bloklar, etkinlik_var, suruyor = sayfa_bloklari(sayfa, etkinlik_atla, sayisal, vurgulu, devam=suruyor,
                                                          sayac=sayac)
+            metinler = [metin for blok in bloklar for metin in blok_parcala(blok)]
+            if etkinlik_atla:                              # başlığı olmayan sorular, yönergeler, boşluklar ve şıklar
+                metinler, sorular = sorulari_ayikla(metinler)
+                etkinlik_var = etkinlik_var or bool(sorular)
+                if sayac is not None:
+                    sayac["atlanan"] += sum(map(kelime_say, sorular))
             if etkinlik_var and atlanan is not None:
                 atlanan.append(sayfa_no)
-            for blok in bloklar:
-                for metin in blok_parcala(blok):
-                    yield sayfa_no, metin
+            for metin in metinler:
+                yield sayfa_no, metin
             okunan = sayfa_no - ilk + 1
             if ilerleme and (okunan % 5 == 0 or okunan == toplam):
                 ilerleme(okunan, toplam)

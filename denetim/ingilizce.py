@@ -144,6 +144,11 @@ def yonerge_mi(metin: str) -> bool:
     return bool(YONERGE_BASI_RE.search(bas) and CALISMA_SOZU_RE.search(bas))
 
 
+def soru_ya_da_sik_mi(metin: str) -> bool:
+    """"3. What did she buy?" ya da "b) every term" gibi numaralı soru ve şık mı?"""
+    return bool(NUMARA_RE.match(metin) and metin.rstrip().endswith("?") or re.match(r"[a-e]\)\s*\S", metin) and len(metin.split()) <= 25)
+
+
 def okuma_parcasi_mi(metin: str) -> bool:
     """Etkinliğin içinde kalan metin düz yazı mı? Boşluklu, seçenekli ve soru listesi olan metinler alıştırmadır."""
     kelime = len(KELIME_RE.findall(metin))
@@ -186,7 +191,7 @@ def etkinlikleri_ayikla(parcalar, atlanan: list, sayac):
             yonerge = yonerge_mi(metin)
             etkinlikte = etkinlikte or yonerge
             hepsi = hepsi or bool(YANLIS_BUL_RE.search(metin))       # bilerek yanlış yazılmış alıştırma: sayfanın kalanı
-            if hepsi or yonerge or BOSLUK_RE.search(metin) or etkinlikte and not okuma_parcasi_mi(metin):
+            if hepsi or yonerge or soru_ya_da_sik_mi(metin) or BOSLUK_RE.search(metin) or etkinlikte and not okuma_parcasi_mi(metin):
                 okuma = "" if hepsi or not yonerge else yonergeden_sonrasi(metin)
                 sayac["atlanan"] += kelime_say(metin) - kelime_say(okuma)
                 if okuma:
@@ -489,7 +494,7 @@ class IngilizceDenetim:
         for a, b in zip(kelimeler, kelimeler[1:]):
             if (a.group().lower() == b.group() and b.group() in TEKRAR_OLMAZ
                     and metin[a.end():b.start()].strip() == "" and not (pdf and (b.start() - a.end() > 1 or b.group() == "a"))):    # "a a horse b a donkey": a) şıkkı
-                ekle("NOKTALAMA", metin[a.start():b.end()], "Aynı kelime yanlışlıkla iki kez yazılmış.",
+                ekle("YAZIM", metin[a.start():b.end()], "Aynı kelime yanlışlıkla iki kez yazılmış.",
                      f"Doğrusu: «{a.group()}»", a.start(), b.end())
         if pdf:                                                    # PDF'te paragrafın sonu sayfa düzeninden kesilmiş olabilir
             return

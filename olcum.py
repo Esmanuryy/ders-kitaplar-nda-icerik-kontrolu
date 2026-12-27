@@ -100,7 +100,7 @@ def kelime_tekrari(r, c):
     m = kelime_sec(r, c)
     if not m:
         return None
-    return c[:m.end()] + " " + m.group() + c[m.end():], m.group() + " " + m.group(), "NOKTALAMA"
+    return c[:m.end()] + " " + m.group() + c[m.end():], m.group() + " " + m.group(), "YAZIM"
 
 
 def cift_nokta(r, c):

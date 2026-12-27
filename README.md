@@ -37,9 +37,9 @@ Denetim yapay zekâ ile değil, sözlükler ve yazım kurallarıyla yapılır. B
 | Kriter | Nasıl bakılır | Örnek |
 |---|---|---|
 | **Argo / uygunsuz ifade** | TDK Güncel Türkçe Sözlük'teki "argo" ve "kaba" etiketleri, argo listesi | salak, kanka |
-| **Yazım** | Hunspell Türkçe sözlüğü, Zemberek, TDK, sık yapılan yanlışlar listesi | guzel → güzel, herkez → herkes, Keşistir → Kesiştir |
+| **Yazım** | Hunspell Türkçe sözlüğü, Zemberek, TDK, sık yapılan yanlışlar listesi | guzel → güzel, herkez → herkes, Keşistir → Kesiştir, okula okula → okula |
 | **Büyük/küçük harf, kesme işareti** | Yazım kuralları | ankarada → Ankara'da, okul'da → okulda |
-| **Noktalama** | TDK Yazım Kılavuzu'na dayalı kurallar | gitti.Sonra, kalem ,silgi, okula okula |
+| **Noktalama** | TDK Yazım Kılavuzu'na dayalı kurallar | gitti.Sonra, kalem ,silgi |
 
 ## Doğruluk
 
@@ -61,7 +61,7 @@ Hata türlerine göre ayrıntılı sonuç: [testler/olcum_sonucu.md](testler/olc
   - **Sözel ders** (Türkçe, tarih, coğrafya, hayat bilgisi…): bütün kurallar uygulanır.
   - **Sayısal ders** (matematik, fizik, kimya, biyoloji…): formüller, işaretler ve değişkenler hata sayılmaz; örnek çözümler, uygulamalar ve alıştırmalar atlanır.
   - **İngilizce ders:** Türkçe kurallar ve TDK yerine İngilizce sözlük ve İngilizce kurallar kullanılır. Yazım hataları, büyük harf (Monday, English, I), a/an, noktalama ve argo denetlenir. Amerikan ve İngiliz yazımlarının ikisi de doğru sayılır; Türkçe paragraflar atlanır. "Listen and fill in the blanks" gibi yönergelerle başlayan etkinlikler, kelime kutuları, şıklar ve öz değerlendirme tabloları da atlanır; aralarındaki okuma parçaları denetlenir.
-- **Etkinlikleri atlama:** Etkinlik, alıştırma, kontrol noktası, çalışma yaprağı, performans görevi ve ünite sonu soruları atlanır; bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır. Sonraki sayfaya taşan sorular da atlanır, yeni konu başlığından sonra denetim yeniden başlar.
+- **Etkinlikleri atlama:** Etkinlik, alıştırma, kontrol noktası, çalışma yaprağı, performans görevi, ünite sonu soruları ve okuma metinlerinin çevresindeki soru bölümleri (Hazırlık, Metni Anlama ve Çözümleme, Fark Edelim…) atlanır. Başlığı olmayan sorular ("3. … neden önemlidir?"), yönergeler ("… açıklayınız.", "… boyayalım."), boşluk doldurmalar ve şıklar da metnin kendisinden tanınıp atlanır; bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır. Sonraki sayfaya taşan sorular da atlanır, yeni konu başlığından sonra denetim yeniden başlar.
 - **Terimler:** sin, cos, kodon, elektroskop gibi terimler `veri/bilim_terimleri.txt` listesinden tanınır. Listede olmayan ama kitapta italik, kalın ya da birkaç kez aynı biçimde yazılan kelimeler terim sayılır ve ayrı bir kutuda gösterilir.
 - **Sayfa aralığı:** Kitabın tamamı yerine yalnızca bir ünite (örneğin 20–45. sayfalar) denetlenebilir.
 - **Tarama özeti:** Kaç kelimenin tarandığı, kaç hata bulunduğu ve o an listede kaçının gösterildiği yazar; süzgeç ya da arama kullanılınca yenilenir.
@@ -189,7 +189,7 @@ denetim/                Denetim kodu
   pdf.py                  PDF'ten paragraf çıkarma (bozuk harf, sütun, tireleme, formül düzeltmeleri)
   kelime.py               Argo ve yazım denetimi, düzeltme önerileri
   buyuk_kucuk.py          Büyük / küçük harf hataları
-  noktalama.py            Noktalama ve tekrar kuralları
+  noktalama.py            Noktalama kuralları ve iki kez yazılmış kelimeler
   ozel_isim.py            Özel isimleri ayırma
   ingilizce.py            İngilizce kitapların denetimi (Türkçe denetimden ayrı çalışır)
   terim.py                Terim olabilecek kelimeleri ayırma

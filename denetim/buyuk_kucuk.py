@@ -69,6 +69,8 @@ def harf_hatalari_bul(sayfa, par_no, metin, ozel_isimler, sozluk, matematik=Fals
         kucuk = tr_kucuk(govde)
         # 3) Özel isim küçük harfle yazılmış (ankara, türkiye, ingilizce)
         if govde == kucuk and govde in ozel_isimler:
+            if pdf and len(tarama.split()) >= 40 and len(re.findall(rf"\b[{BUYUK_HARF}]", tarama)) <= 0.05 * len(tarama.split()):
+                continue                                        # şair bütün şiiri küçük harfle yazmış
             ekle(m.start(), m.start() + len(govde), govde, "Özel isimler (kişi, yer, ülke, dil adları) büyük harfle başlar.",
                  tr_buyuk_ilk(govde))
             continue

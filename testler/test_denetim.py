@@ -207,6 +207,35 @@ class BolunmusKelime(unittest.TestCase):
         self.assertEqual(D.bolunmus_kelimeleri_birlestir("kitaplarını"), "kitaplarını")
 
 
+class BasliksizSorular(unittest.TestCase):
+    """Etkinliği atla açıkken başlığı olmayan soru ve yönergeler de denetlenmez; konu anlatımı ve hikâye denetlenir."""
+
+    def ayikla(self, *metinler):
+        from denetim.etkinlik import sorulari_ayikla
+        return sorulari_ayikla(list(metinler))[0]
+
+    def test_soru_yonerge_bosluk_ve_siklar_atlanir(self):
+        for metin in ["Düşüncelerinizi arkadaşlarınızla paylaşınız.", "Görselleri inceleyelim ve boyayalım.",
+                      "3. Aileniz sizin için neden önemlidir?", "Uzayı merak ettiği için ............... olmak istiyordu.",
+                      "2. Çubuğu masanın üzerine koyunuz.", "(   ) Bir yıl 365 gündür.", "Marş'ın mesajı ne olabilir? Açıklayınız.",
+                      "Etkileşimli içeriğe karekod üzerinden ulaşabilirsiniz.", "Araştırırken konu dışına çıkmayınız."]:
+            self.assertEqual(self.ayikla(metin), [], metin)
+        self.assertEqual(self.ayikla("Kuvvet, cismin hareketini değiştirir.", "4. Bir cisim masada durmaktadır.",
+                                     "Buna göre hangisi doğrudur?", "A) Yalnız I", "B) Yalnız II", "C) I ve II"),
+                         ["Kuvvet, cismin hareketini değiştirir."])
+
+    def test_anlatim_ve_hikaye_denetlenir(self):
+        for metin in ["Kristof Kolomb 1492 yılında yola çıktı.", "“Buyurunuz efendim, kitabı okuyunuz.” dedi yaşlı adam.",
+                      "– Haydi çocuklar, parka gidelim ve kitap okuyalım.", "Ne yapacağını bilmiyordu. Nereye gidecekti?",
+                      "(…) At ve koyun bu ekonominin iki temel unsuruydu.", "1. Dünya Savaşı 1914 yılında başladı.",
+                      "a) Işığa Bağımlı Reaksiyonlar", "Zamanla bütün arkadaşlarınız sizden ayrılır, dedi ve sustu."]:
+            self.assertEqual(self.ayikla(metin), [metin], metin)
+
+    def test_anlatimin_sonundaki_yonerge_cikarilir(self):
+        anlatim = "Türkler Anadolu’ya geldikten sonra burada pek çok şehir, yol, köprü, cami ve kervansaray yaptırmıştır."
+        self.assertEqual(self.ayikla(anlatim + " Bunun nedeni ne olabilir? Tartışınız."), [anlatim])
+
+
 class EtkinlikAtlama(unittest.TestCase):
     def test_etkinlik_bolumu_atlanir_okuma_metni_denetlenir(self):
         with tempfile.TemporaryDirectory() as klasor:
@@ -339,6 +368,9 @@ class YeniOzellikler(unittest.TestCase):
             self.assertIn("DENETİM RAPORU", yazi)
             self.assertIn("herkez", yazi)
 
+    def test_iki_kez_yazilan_kelime_yazim_hatasidir(self):
+        self.assertEqual([(b.kelime, b.kriter) for b in denetle("Kalem ve ve silgi aldım.")], [("ve ve", "YAZIM")])
+
     def test_ikileme_ve_kelime_tekrari(self):
         for metin in ["Bol bol kitap oku, yavaş yavaş ilerle.", "Koşa koşa geldi, durup durup sarıldı."]:
             self.assertEqual([b.kelime for b in denetle(metin)], [])
@@ -433,11 +465,44 @@ class GercekKitapHatalari(unittest.TestCase):
         for metin in ["Sınıfın mevcudu 25 kişidir.", "Tabloda 40 nohutu dörderli gruplayalım.", "Bu konu Nebe suresinde anlatılır.",
                       "Dolapta pekmez, yala yala bitmez.", "Ayşecik, cik cik cik diye öttü.", "Mekke ve Medine’de (Harameyn) de de gelişme oldu.",
                       "Bu fetihte Gürcü ve Abaza kuvvetleri yer aldı.", "Her ne kadar sürc-i lisân ettikse özür dileriz.",
-                      "Öğrenci sayısı:........................", "Boşlukları (....) doldurun."]:
+                      "Öğrenci sayısı:........................", "Boşlukları (....) doldurun.", "Erol, şirkette ikinci müdür. Eşi öğretmendir.",
+                      "Bu akım 20. yy.ın başlarında doğdu.", "Tam dönecekti, bekledi bekledi de kimse gelmedi."]:
             self.assertEqual([b.kelime for b in denetle(metin)], [], metin)
         for metin, kelime in [("Öğrenciler dersde sınıfda konuyu işledi.", "dersde"), ("Çalışma kitapı masada duruyor.", "kitapı"),
                               ("Aileler yaşamlarını sürdüyordu.", "sürdüyordu"), ("Bu şekilleri inceleyek tabloyu doldurun.", "inceleyek")]:
             self.assertIn(kelime, [b.kelime for b in denetle(metin)], metin)
+
+    def test_edebiyat_kitabi_soru_bolumleri_atlanir(self):
+        s1 = [(50, 30, "2. ÜNİTE", 12), (50, 80, "Hazırlık", 9), (50, 95, "1. Göç kavramı guzel midir? Niçin?", 9),
+              (50, 200, "RİCAT", 13), (50, 220, "Duvarların üstü pürüzlenmiş, bahçe onemli ölçüde bozulmuştu.", 9),
+              (50, 235, "Bir yanlarından gür otlar fışkırmış ve duvarın üstünü örtmüştü.", 9),
+              (50, 400, "Metni Anlama ve Çözümleme", 12), (50, 420, "1. Metnin guzel yanlarını yazınız.", 9)]
+        s2 = [(50, 30, "HİKÂYE", 12), (50, 80, "2. Okuduğunuz metnin guzel konusunu belirleyiniz.", 9),
+              (50, 100, "3. Yazarın guzel anlatımını örneklerle açıklayınız.", 9),
+              (50, 300, "Yazarın Biyografisi", 12), (50, 320, "Yazar uzun yıllar onemli eserler verdi ve ödüller aldı.", 9)]
+        s3 = [(50, 80, "Fark Edelim", 11), (50, 100, "Mektupla ilgili guzel bir metin.", 10),
+              (50, 300, "Metni Okuyalım", 11), (50, 320, "Adam yavaşça kapıyı açtı ve onemli bir haber verdi.", 10)]
+        sonuc = self.pdf(s1, s2, s3, tur="sozel")
+        self.assertEqual([(b.kelime, b.sayfalar) for b in sonuc.bulgular], [("onemli", "1, 2, 3")])
+
+    def test_cerceveli_etkinligin_yalniz_ici_atlanir(self):
+        from denetim.pdf import sayfa_bloklari
+        belge = pymupdf.open()
+        sayfa = belge.new_page()
+        sayfa.insert_font(fontname="tr", fontfile="C:/Windows/Fonts/arial.ttf")
+        sayfa.draw_rect(pymupdf.Rect(45, 100, 500, 200))
+        for y, metin in [(80, "Kader inancı insana güven verir."), (118, "YORUMLAYALIM"), (140, "Bu sözü yorumlayınız."),
+                         (260, "İnsan iradesiyle seçim yapabilir.")]:
+            sayfa.insert_text((60, y), metin, fontname="tr", fontsize=11)
+        bloklar, atlandi, _ = sayfa_bloklari(sayfa, etkinlik_atla=True)
+        self.assertEqual([b.strip() for b in bloklar], ["Kader inancı insana güven verir.", "İnsan iradesiyle seçim yapabilir."])
+        self.assertTrue(atlandi)
+
+    def test_numarali_konu_basligi_etkinligin_devami_sayilmaz(self):
+        s1 = [(50, 90, "Sıra Sizde", 11), (50, 110, "Aşağıdaki soruları cevaplayınız.", 11), (50, 130, "1. Ders guzel midir?", 11)]
+        s2 = [(50, 90, "3. Bir Peygamber Tanıyorum", 11), (50, 110, "Hz. Yusuf hakkında neler biliyorsunuz?", 11),
+              (50, 140, "Onun hayatı onemli ibretlerle doludur.", 11)]
+        self.assertEqual([b.kelime for b in self.pdf(s1, s2, tur="sozel").bulgular], ["onemli"])
 
     def test_harita_adlari_ayrilir(self):
         adlar = ["Otrar", "Mirbat", "Suğdak", "KEŞİŞKENT", "Kustar", "Lahur", "Kelat", "Acmir", "Marip"]

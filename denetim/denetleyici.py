@@ -213,7 +213,7 @@ class Denetleyici:
         # (sık yapılan yanlışlar listesindeki "herkez", küçük harfli özel isim "mehmet" gibi).
         izinli = self.listeler.izinli_kokler
         return [b for b in bulgular
-                if not (b.kriter == "YAZIM" and tr_kucuk(kelime_govdesi(b.kelime)).startswith(izinli))]
+                if not (b.kriter == "YAZIM" and "iki kez yazılmış" not in b.aciklama and tr_kucuk(kelime_govdesi(b.kelime)).startswith(izinli))]
 
     def okunamaz_mi(self, metin: str) -> bool:
         """PDF'ten bozuk çıkan metin (yldzdr gibi harfleri kaybolmuş) ya da Türkçe olmayan paragraf."""

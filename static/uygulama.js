@@ -251,7 +251,7 @@
   function duzeltilmisHali(b) {
     let yeni = null;
     const dil = sonuc.dil || "tr";                          // İngilizcede i büyüyünce I olur, Türkçede İ
-    if (b.kriter === "NOKTALAMA" && b.oneri.startsWith("Doğrusu: «")) yeni = b.oneri.slice(10).replace(/»$/, "");
+    if (b.oneri.startsWith("Doğrusu: «")) yeni = b.oneri.slice(10).replace(/»$/, "");
     else if (b.kriter === "YAZIM" && b.oneri.trim() && !/[.;,:]/.test(b.oneri)) {
       yeni = b.oneri.trim();
       if (b.kelime === b.kelime.toLocaleUpperCase(dil) && b.kelime.length > 1) yeni = yeni.toLocaleUpperCase(dil);
@@ -320,7 +320,7 @@
       ust.append(tekrar);
     }
     const islem = el("div", "bulgu-islem");
-    if (b.kriter === "YAZIM" && b.kelime.length >= 2) {
+    if (b.kriter === "YAZIM" && b.kelime.length >= 2 && !b.aciklama.includes("iki kez yazılmış")) {
       const izin = el("button", "izin-btn", "Bu hata değil");
       izin.type = "button";
       izin.title = "Kelimeyi izinli kelimelere ekle; bir daha hata sayılmaz";
@@ -438,8 +438,8 @@
     const s = sonuc.sayilar;
     [["HEPSI", "Tümü", sonuc.bulgular.length, "Bütün hataları gösterir"],
       ["ARGO", "Argo", s.ARGO, "Yalnızca argo ve uygunsuz sözleri gösterir"],
-      ["YAZIM", "Yazım", s.YAZIM, "Yalnızca yanlış yazılmış kelimeleri gösterir"],
-      ["NOKTALAMA", "Noktalama", s.NOKTALAMA, "Yalnızca nokta, virgül, boşluk ve tekrar hatalarını gösterir"]]
+      ["YAZIM", "Yazım", s.YAZIM, "Yalnızca yanlış yazılmış ya da yanlışlıkla iki kez yazılmış kelimeleri gösterir"],
+      ["NOKTALAMA", "Noktalama", s.NOKTALAMA, "Yalnızca nokta, virgül ve boşluk hatalarını gösterir"]]
       .forEach(([kod, ad, sayi, ipucu]) => {
         const d = el("button", "filtre", ad + " (" + sayi + ")");
         d.type = "button";

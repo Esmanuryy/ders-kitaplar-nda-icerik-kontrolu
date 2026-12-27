@@ -1,5 +1,5 @@
 """
-Kriter 3: Noktalama ve tekrar. TDK Yazım Kılavuzu'ndaki noktalama kurallarına dayalı, kural tabanlı denetim.
+Kriter 3: Noktalama. Yanlışlıkla iki kez yazılmış kelimeler ("ve ve") de burada aranır ama yazım hatası sayılır. TDK Yazım Kılavuzu'ndaki noktalama kurallarına dayalı, kural tabanlı denetim.
 Her bulguda kuralın kısa açıklaması ve hatalı yerin düzeltilmiş hâli ("Doğrusu") verilir.
 Fazladan boşluklar (PDF'te sayfa düzeninden de oluşabildiği için) hata sayılmaz.
 """
@@ -16,7 +16,7 @@ KURALLAR = [
     (re.compile(rf"(?:(?<=[{H}]{{2}})|(?<=[{H}] )),(?=[{H}])|[;!?](?=[{H}])|(?<![\d\s]):(?=[{H}])"),
      "Virgül, noktalı virgül, iki nokta, soru ve ünlem işaretinden sonra bir boşluk bırakılır.",
      lambda s: s + " "),
-    (re.compile(r"(?<=[a-zçğıöşü]{2})(?<!vb)(?<!vs)(?<!Prof)(?<!Doç)(?<!Yrd)(?<!Öğr)(?<!Arş)(?<!Uzm)(?<!Cilt)\.(?=[A-ZÇĞİÖŞÜ]"
+    (re.compile(r"(?<=[a-zçğıöşü]{2})(?<!vb)(?<!vs)(?<!yy)(?<!Prof)(?<!Doç)(?<!Yrd)(?<!Öğr)(?<!Arş)(?<!Uzm)(?<!Cilt)\.(?=[A-ZÇĞİÖŞÜ]"
                 r"|(?!(?:pdf|docx?|txt|html?|py|jpe?g|png|xlsx?|js|json|css|ts|java|cpp|xml|sql)\b)(?![a-zçğıöşü]+\()[a-zçğıöşü]{2})"),
      "Cümle sonundaki noktadan sonra bir boşluk bırakılır.",
      lambda s: ". "),
@@ -44,7 +44,7 @@ KURALLAR = [
     (re.compile(r"\b(\d+)(?=(?:lar|ler|da|de|ta|te|dan|den|tan|ten|ya|ye|yı|yi|yu|yü|nın|nin|nun|nün|ın|in|un|ün)\b)"),
      "Rakamla yazılan sayılara gelen ekler kesme işaretiyle ayrılır (1923'te, 1980'ler).",
      lambda s: s + "'"),
-    (re.compile(r"(?<=\s)(?:m[iıuü](?:yim|yım|yum|yüm|sin|sın|sun|sün|yiz|yız|yuz|yüz|siniz|sınız|sunuz|sünüz|dir|dır|dur|dür)?)\.(?=\s|$)"),
+    (re.compile(r"(?<=\s)(?!müdür\b)(?:m[iıuü](?:yim|yım|yum|yüm|sin|sın|sun|sün|yiz|yız|yuz|yüz|siniz|sınız|sunuz|sünüz|dir|dır|dur|dür)?)\.(?=\s|$)"),
      "Soru eki (mı, mi, mu, mü) içeren soru cümlesinin sonuna soru işareti konur.",
      lambda s: s[:-1] + "?"),
 ]
@@ -62,7 +62,7 @@ ISIM_OLABILEN = frozenset("""deniz güneş dünya ay doğu batı kuzey güney ay
 
 # Yalnızca ikileme olarak kullanılan yansıma sözler sözlükte tek başına bulunmaz.
 YANSIMA_IKILEME = frozenset("""çağıl şırıl gürül fokur kıpır pırıl ışıl mışıl hışır fısır lıkır tıkır takır patır kütür
-    çatır cıvıl vızır fıkır kıkır şapır harıl foşur zangır tir efil buram lapa olsa yala""".split())
+    çatır cıvıl vızır fıkır kıkır şapır harıl foşur zangır tir efil buram lapa olsa yala için vur""".split())
 
 
 def ikileme_olabilir(kucuk, sozluk) -> bool:
@@ -111,8 +111,8 @@ def noktalama_bul(sayfa, par_no, metin, sozluk, pdf=False) -> list[Bulgu]:
     # Boş parantez "(  )" noktalama alıştırmasıdır, hata değildir.
     tarama = re.sub(r"\(\s*\)", lambda m: "§" * len(m.group()), adresleri_ort(metin))
 
-    def ekle(kelime, aciklama, oneri, bas, son):
-        bulgular.append(Bulgu(sayfa, par_no, "NOKTALAMA", kelime, aciklama, oneri, baglam_al(metin, bas, son)))
+    def ekle(kelime, aciklama, oneri, bas, son, kriter="NOKTALAMA"):
+        bulgular.append(Bulgu(sayfa, par_no, kriter, kelime, aciklama, oneri, baglam_al(metin, bas, son)))
 
     # Alıntılanan edebî metinde yazar iki noktayı bilerek kullanmış olabilir: aynı paragrafta üç kez ve daha çok
     # geçiyorsa bu yazarın üslubudur ("Lâkin.. çok yavaş da olsa.. tarih değişiyor..").
@@ -180,8 +180,8 @@ def noktalama_bul(sayfa, par_no, metin, sozluk, pdf=False) -> list[Bulgu]:
                 and not {onceki.start(), simdiki.end()} & uclu                    # cik cik cik
                 and not (onceki.group()[0].isupper() and simdiki.group()[0].isupper())   # tablo başlığı: Temanın Temanın
                 and not (onceki.group()[0].isupper() and not sozluk.gecerli_mi(tr_kucuk(simdiki.group())))   # Cossus cossus
-                and not re.match(r"…|\.\.\.", tarama[simdiki.end():])               # «çav» diyoruz diyoruz...
+                and not re.match(r"…|\.\.\.| d[ea] ", tarama[simdiki.end():])       # «çav» diyoruz diyoruz... / bekledi bekledi de
                 and not ikileme_olabilir(tr_kucuk(onceki.group()), sozluk)):
             ekle(f"{onceki.group()} {simdiki.group()}", "Aynı kelime yanlışlıkla iki kez yazılmış.",
-                 f"Doğrusu: «{onceki.group()}»", onceki.start(), simdiki.end())
+                 f"Doğrusu: «{onceki.group()}»", onceki.start(), simdiki.end(), "YAZIM")
     return bulgular

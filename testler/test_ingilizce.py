@@ -73,6 +73,7 @@ class IngilizceTesti(unittest.TestCase):
             self.bulundu(metin, "YAZIM", kelime, oneri)
 
     def test_buyuk_i_ve_belirtecler(self):
+        self.bulundu("We went to the the park.", "YAZIM", "the the", "the")
         self.bulundu("My brother and i play football.", "YAZIM", "i", "I")
         self.bulundu("There is a apple on the table.", "YAZIM", "a apple", "an apple")
         self.bulundu("This is an useful book.", "YAZIM", "an useful", "a useful")
@@ -84,7 +85,6 @@ class IngilizceTesti(unittest.TestCase):
             ("I like apples ,and she likes pears.", "apples ,and", "apples, and"),
             ("It was a great day!! We were happy.", "day!! We", "day! We"),
             ("Where is your book.", "book.", "book?"),
-            ("We went to the the park.", "the the", "the"),
         ]:
             self.bulundu(metin, "NOKTALAMA", kelime, oneri)
 

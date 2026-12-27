@@ -167,6 +167,18 @@ class SiteTesti(unittest.TestCase):
         self.assertEqual(self.kelimeler(self.bekle(self.pdf_gonder(pdf, son="1"))), ["guzel"])
         self.assertEqual(len(self.kelimeler(self.bekle(self.pdf_gonder(pdf)))), 2)
 
+    def test_basliksiz_sorular_dugmeye_uyar(self):
+        """"Etkinlik ve çalışmaları atla" açıkken başlığı olmayan sorular da denetlenmez, kapalıyken denetlenir."""
+        with pymupdf.open() as belge:
+            sayfa = belge.new_page()
+            for y, yazi in [(60, "Bu kitapta değişik resimler var."), (160, "3. Bu metinde guzel bir olay var mı?"),
+                            (260, "Metindeki guzel olaylar defterinize yazınız.")]:
+                sayfa.insert_textbox(pymupdf.Rect(50, y, 500, y + 60), yazi, fontname="tr", fontsize=12,
+                                     fontfile="C:/Windows/Fonts/arial.ttf")
+            pdf = belge.tobytes()
+        self.assertEqual(self.kelimeler(self.bekle(self.pdf_gonder(pdf, etkinlik="1"))), [])
+        self.assertIn("guzel", self.kelimeler(self.bekle(self.pdf_gonder(pdf, etkinlik="0"))))
+
     def test_etkinlik_secenegi(self):
         with pymupdf.open() as belge:
             sayfa = belge.new_page()
