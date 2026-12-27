@@ -36,7 +36,7 @@ AD_TURU_RE = re.compile(
     r"\s+(?:şehr|kent|köy|kasaba|orman|nehr|ırmağ|çay|dağ|tepe|göl|deniz|körfez|boğaz|kanal|ada|yarımada|vadi|ova|"
     r"bölge|ülke|eyalet|kavm|halk|oymağ|devlet|hanedan|beylik|imparatorluğ|sistem|koleksiyon|teşkilat|vakf|cami|"
     r"medrese|saray|kale|köprü|hamam|türbe|külliye|antlaşma|savaş|muharebe|isyan|destan|yazıt|gazete|dergi|macun|"
-    r"şirket|fabrika|şehir)(?:l[ae]r)?(?:s?[ıiuü])(?:n[ıiuü]n|nd[ae]n?|n[ae]|n[ıiuü])?\b")
+    r"şirket|fabrika|şehir|sure|lehçe|şema|hanlığ|boy|aşiret)(?:l[ae]r)?(?:s?[ıiuü])(?:n[ıiuü]n|nd[ae]n?|n[ae]|n[ıiuü])?\b")
 _B = BUYUK_HARF
 
 
@@ -68,6 +68,8 @@ def ozel_ad_baglami_mi(metin: str, m) -> bool:
         return True                                                    # Kıtay, Tatabı, ... (liste başı)
     if AD_TURU_RE.match(sonra):
         return True
+    if re.search(r"l[ae]r$", kelime) and re.match(rf" ve (?:MÖ |MS )?[{_B}]", sonra):
+        return True                                                    # Angıllar ve Saksonlar
     return bool(re.search(r"[âîû]", kelime)) and not cumle_basi_mi(metin, m.start())
 
 

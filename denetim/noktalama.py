@@ -20,13 +20,13 @@ KURALLAR = [
                 r"|(?!(?:pdf|docx?|txt|html?|py|jpe?g|png|xlsx?|js|json|css|ts|java|cpp|xml|sql)\b)(?![a-zçğıöşü]+\()[a-zçğıöşü]{2})"),
      "Cümle sonundaki noktadan sonra bir boşluk bırakılır.",
      lambda s: ". "),
-    (re.compile(r"(?<![.!?…])\.\.(?![.…\d])"),
+    (re.compile(r"(?<![.!?…])\.\.(?![.…\d]|\s*\d)"),
      "İki nokta yan yana kullanılmaz. Ya tek nokta ya da üç nokta (…) kullanılır.",
      lambda s: "."),
-    (re.compile(r"(?<=[^\s.])\.{4}(?!\.)(?!\s*\d)"),        # ".... tane" boşluk doldurma noktalarıdır
+    (re.compile(r"(?<=[^\s.…(])\.{4}(?![.…])(?!\s*\d)"),        # ".... tane" boşluk doldurma noktalarıdır
      "Üç noktadan fazla nokta kullanılmaz.",
      lambda s: "..."),
-    (re.compile(r"[,;:][,;:.]"),
+    (re.compile(r"[,;:](?:[,;:]|\.(?!\.))"),
      "İki noktalama işareti yan yana kullanılmış; biri fazladır.",
      lambda s: s[-1] if s[-1] == "." else s[0]),
     (re.compile(r"!{2,}|\?{2,}"),
@@ -38,7 +38,7 @@ KURALLAR = [
     (re.compile(r"\)(?=[a-zçğıöşü]{3,})(?!l[ae]r[ıi]?\w*\b|n[ıiuü]n\b|[dt][ae]n\b)"),        # (yer)lerini
      "Kapanan parantezden sonra bir boşluk bırakılır.",
      lambda s: ") "),
-    (re.compile(r",(?=\s+(?:ve|veya)\b(?!\s*,))"),
+    (re.compile(r"(?<![A-ZÇĞİÖŞÜ]\.),(?=\s+(?:ve|veya)\b(?!\s*,))"),
      "\"ve\" ile \"veya\" bağlaçlarından önce virgül konmaz.",
      lambda s: ""),
     (re.compile(r"\b(\d+)(?=(?:lar|ler|da|de|ta|te|dan|den|tan|ten|ya|ye|yı|yi|yu|yü|nın|nin|nun|nün|ın|in|un|ün)\b)"),
@@ -62,7 +62,7 @@ ISIM_OLABILEN = frozenset("""deniz güneş dünya ay doğu batı kuzey güney ay
 
 # Yalnızca ikileme olarak kullanılan yansıma sözler sözlükte tek başına bulunmaz.
 YANSIMA_IKILEME = frozenset("""çağıl şırıl gürül fokur kıpır pırıl ışıl mışıl hışır fısır lıkır tıkır takır patır kütür
-    çatır cıvıl vızır fıkır kıkır şapır harıl foşur zangır tir efil buram lapa""".split())
+    çatır cıvıl vızır fıkır kıkır şapır harıl foşur zangır tir efil buram lapa olsa yala""".split())
 
 
 def ikileme_olabilir(kucuk, sozluk) -> bool:
@@ -78,9 +78,9 @@ def ikileme_olabilir(kucuk, sozluk) -> bool:
         cozum = c[3].split(" ", 1)[-1]
         if "|" not in cozum and "+" not in cozum.replace("+A3sg", ""):
             return True                                                    # yalın kelime
-        if (re.search(r":Opt\+A3sg$", cozum) or re.search(r":AfterDoingSo→Adv$", cozum)
+        if (re.search(r":Opt\+A3sg$|:Imp\+A2sg$", cozum) or re.search(r":AfterDoingSo→Adv$", cozum)
                 or (":Verb" not in cozum and cozum.endswith("→Adj"))):
-            return True                                                    # koşa koşa, durup durup, meraklı meraklı
+            return True                                                    # yala yala, koşa koşa, durup durup, meraklı meraklı
     return False
 
 
@@ -117,8 +117,11 @@ def noktalama_bul(sayfa, par_no, metin, sozluk, pdf=False) -> list[Bulgu]:
     # Alıntılanan edebî metinde yazar iki noktayı bilerek kullanmış olabilir: aynı paragrafta üç kez ve daha çok
     # geçiyorsa bu yazarın üslubudur ("Lâkin.. çok yavaş da olsa.. tarih değişiyor..").
     uslup = len(re.findall(r"(?<!\.)\.\.(?!\.)", tarama)) >= 3
+    ceviri_yazi = len(re.findall(r"[a-zçğıöşü]:[a-zçğıöşü]", tarama)) >= 2       # lisa:ne, tuwa:len: uzun ünlü işareti
     for kural, aciklama, duzelt in KURALLAR:
         for m in kural.finditer(tarama):
+            if ceviri_yazi and m.group() == ":":
+                continue
             if uslup and m.group() == "..":
                 continue
             if m.group()[0] in "!?" and UZATMA_RE.search(re.search(r"\S*$", tarama[:m.start()]).group()):
@@ -167,13 +170,17 @@ def noktalama_bul(sayfa, par_no, metin, sozluk, pdf=False) -> list[Bulgu]:
 
     # Arka arkaya tekrar eden kelime: "bu bu", "ve ve"
     kelimeler = list(KELIME_RE.finditer(tarama))
+    uclu = {k for a, b, c in zip(kelimeler, kelimeler[1:], kelimeler[2:])
+            if tr_kucuk(a.group()) == tr_kucuk(b.group()) == tr_kucuk(c.group()) for k in (a.start(), c.end())}
     for onceki, simdiki in zip(kelimeler, kelimeler[1:]):
         if (tr_kucuk(onceki.group()) == tr_kucuk(simdiki.group()) and len(onceki.group()) > 1
                 and metin[onceki.end():simdiki.start()].strip() == ""
                 # 1948'de de, 5'te de: ilki ek, ikincisi "dahi" anlamındaki bağlaçtır; doğru yazımdır.
-                and not (tr_kucuk(onceki.group()) in ("de", "da") and tarama[onceki.start() - 1:onceki.start()] in ("'", "’"))
+                and not (tr_kucuk(onceki.group()) in ("de", "da") and re.search(r"['’)]\s?$", tarama[:onceki.start()]))
+                and not {onceki.start(), simdiki.end()} & uclu                    # cik cik cik
                 and not (onceki.group()[0].isupper() and simdiki.group()[0].isupper())   # tablo başlığı: Temanın Temanın
                 and not (onceki.group()[0].isupper() and not sozluk.gecerli_mi(tr_kucuk(simdiki.group())))   # Cossus cossus
+                and not re.match(r"…|\.\.\.", tarama[simdiki.end():])               # «çav» diyoruz diyoruz...
                 and not ikileme_olabilir(tr_kucuk(onceki.group()), sozluk)):
             ekle(f"{onceki.group()} {simdiki.group()}", "Aynı kelime yanlışlıkla iki kez yazılmış.",
                  f"Doğrusu: «{onceki.group()}»", onceki.start(), simdiki.end())

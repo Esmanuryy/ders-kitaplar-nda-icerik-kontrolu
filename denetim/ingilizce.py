@@ -364,6 +364,26 @@ class IngilizceDenetim:
         return len(m.group()) <= 4 and (tarama[m.start() - 1:m.start()] + tarama[m.end():m.end() + 1] == "()"
                                         or bool(SES_RE.search(tarama)))
 
+    def _bolunmus_mu(self, tarama, m) -> bool:
+        """PDF'te araya boşluk girmiş kelimenin parçası mı (f inish, T imetable, Def initely) ya da i harfi ı mı çıkmış?"""
+        k = m.group()
+        once, sonra = re.search(r"([A-Za-z]+) $", tarama[:m.start()]), re.match(r" ([a-z]+)", tarama[m.end():])
+        return bool("ı" in k and self.dogru_mu(k.replace("ı", "i").lower())
+                    or once and self.dogru_mu((once.group(1) + k).lower())
+                    or sonra and self.dogru_mu((k + sonra.group(1)).lower())
+                    or re.search(r"- $", tarama[:m.start()]) and k in ("ing", "ed", "ly", "er", "est"))
+
+    def _yabanci_soz_mu(self, tarama, m) -> bool:
+        """Kitabın tanıttığı yabancı söz: “ikigai”, "pad thai,", natto, a traditional breakfast / risotto alla milanese.
+        Sözlük bölümündeki Türkçe karşılık da (main course (n): ana yemek) denetlenmez."""
+        once, sonra = tarama[:m.start()], tarama[m.end():]
+        if re.search(r"[“\"‘'«](?:[A-Za-z]+ )?$", once) and re.match(r"(?: [A-Za-z]+)?[,.]?[”\"’'»]", sonra):
+            return True
+        if re.match(r", (?:an?|the|which is|or) [a-z]", sonra) or re.search(r"\((?:n|v|adj|adv|phr)\.?\)\s*:\s*$", once):
+            return True
+        yan = re.search(r"([a-z]{3,}) $", once)
+        return bool(yan) and not self.dogru_mu(yan.group(1))
+
     def ozel_adlar(self, paragraflar) -> Counter:
         """Cümle ortasında büyük harfle başlayan ve sıradan kelime olmayan adlar."""
         sayac = Counter()
@@ -409,6 +429,8 @@ class IngilizceDenetim:
             if pdf and m.group().islower() and self._ad_parcasi_mi(tarama, m):
                 continue
             hata = self.kelime_hatasi(m.group(), cumle_basi_mi(tarama, m.start()), pdf, adlar)
+            if hata and (pdf and self._bolunmus_mu(tarama, m) or self._yabanci_soz_mu(tarama, m)):
+                continue
             if hata:
                 ekle("YAZIM", m.group(), *hata, m.start(), m.end())
 
@@ -416,6 +438,8 @@ class IngilizceDenetim:
         for m in re.finditer(r"(?<=[A-Za-z,] )i(?=(?:['’](?:m|ve|ll|d)\b)| [a-z]{2})", tarama):
             if MADDE_ADI_RE.search(tarama[:m.start()]) and not re.search(r"\b(?:and|or)\s$", tarama[:m.start()]):
                 continue                                           # Exercise i
+            if len(re.findall(r"\b[b-hj-z] an? [a-z]", tarama)) >= 2 or pdf and re.match(r" an? ", tarama[m.end():]):
+                continue                                           # g a cheetah i an eagle: seçenek harfi
             son = m.end() + len(re.match(r"(?:['’][a-z]+)?", tarama[m.end():]).group())
             ekle("YAZIM", metin[m.start():son], "\"Ben\" anlamındaki I İngilizcede her zaman büyük yazılır.",
                  "I" + metin[m.end():son], m.start(), son)
@@ -434,6 +458,9 @@ class IngilizceDenetim:
         # 4. Cümle küçük harfle başlamış: "He is tall. she is short."
         for m in re.finditer(r"([A-Za-z]{2,})[.?!] ([a-z][a-z'’]*)(?= )", tarama):
             # PDF'te kelime kutuları ve tablo satırları cümlenin arkasına eklenebilir: "...an extra word. employment advances"
+            soru = m.group(2) in ("what", "where", "when", "why", "who", "how")
+            if pdf and soru and "?" not in tarama[m.start(2):]:
+                continue                                           # yan hücreden gelen "what other people like"
             if pdf and (m.group(2) not in CUMLE_BASLATAN or not FIIL_RE.search(re.split(r"[.!?]", tarama[m.start(2):])[0])):
                 continue
             if m.group(1).lower() not in KISALTMALAR_EN and len(m.group(2)) > 1:
@@ -461,7 +488,7 @@ class IngilizceDenetim:
                  "Doğrusu: " + dogrusu(metin, son - 1, son, "?"), son - 1, son)
         for a, b in zip(kelimeler, kelimeler[1:]):
             if (a.group().lower() == b.group() and b.group() in TEKRAR_OLMAZ
-                    and metin[a.end():b.start()].strip() == "" and not (pdf and b.start() - a.end() > 1)):
+                    and metin[a.end():b.start()].strip() == "" and not (pdf and (b.start() - a.end() > 1 or b.group() == "a"))):    # "a a horse b a donkey": a) şıkkı
                 ekle("NOKTALAMA", metin[a.start():b.end()], "Aynı kelime yanlışlıkla iki kez yazılmış.",
                      f"Doğrusu: «{a.group()}»", a.start(), b.end())
         if pdf:                                                    # PDF'te paragrafın sonu sayfa düzeninden kesilmiş olabilir
@@ -481,6 +508,8 @@ class IngilizceDenetim:
             if self.dogru_mu(duz(sol + sag).lower()):
                 return sol + sag
             iki_kelime = self.dogru_mu(duz(sol).lower()) and self.dogru_mu(duz(sag).lower())
+            if len(sol) <= 3 and self.dogru_mu(duz(sag).lower()):
+                return f"{sol}-{sag}"                              # wh- / questions
             return f"{sol}-{sag}" if iki_kelime else sol + sag
         metin = re.sub(rf"([{HARFLER}]+){BOLUNME}([{HARFLER}]+)", karar, metin)
         return metin.replace(BOLUNME, "")

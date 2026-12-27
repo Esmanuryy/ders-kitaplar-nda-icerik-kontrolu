@@ -11,10 +11,10 @@ ayrıca gösterilir; böylece kitabı inceleyen kişi onlara da bakabilir.
     olur; aynı biçimde tekrar tekrar yazılan kelime büyük olasılıkla bilerek öyle yazılmıştır.
 """
 
-import re
 from collections import Counter
 
 from .metin import kelime_govdesi, tr_kucuk
+from .sayfa_suzgeci import belirgin_yanlis_mi, isaret_yanlisi_mi, sozlukte_yok_mu
 
 EN_AZ_TEKRAR = 3           # kelime ailesi (kök ve ekli biçimleri) kitapta en az bu kadar geçerse terim olabilir
 EN_KISA_KOK = 4            # bundan kısa kelimeler aile kökü sayılmaz (yanlışlıkla çok kelimeyi bir araya toplamasın)
@@ -49,17 +49,14 @@ def terimleri_isaretle(bulgular, vurgulu=frozenset()) -> None:
             b.terim = TEKRAR_NEDENI.format(aile[kok])
 
 
-HARF_YANLISI = str.maketrans("ıöüşçğâîû", "iouscgaiu")
-
-
 def terimleri_ayir(bulgular):
     """Terim olabilecek "sözlükte yok" bulgularını hata listesinden ayırır. Döndürür: (kalan bulgular, {terim: adet}).
-    Yalnızca Türkçe harf farkı olan kelimeler (gecirgen / geçirgen) terim değil yazım hatasıdır; listede kalır."""
+    Yalnızca Türkçe harf farkı olan (gecirgen / geçirgen) ya da bir iki kez geçen, tek harfi yanlış uzun kelimeler
+    (etkilemişitir / etkilemiştir) terim değil yazım hatasıdır; kalın yazılmış olsalar da listede kalır."""
     kalan, terimler = [], Counter()
     for b in bulgular:
-        sade = tr_kucuk(b.kelime).translate(HARF_YANLISI)
-        harf_yanlisi = any(tr_kucuk(o).translate(HARF_YANLISI) == sade for o in b.oneri.split(", "))
-        if b.terim and re.search(r"sözlükte (?:bulunamadı|yok)", b.aciklama) and not harf_yanlisi:
+        if (b.terim and sozlukte_yok_mu(b) and not isaret_yanlisi_mi(b)
+                and not (b.adet < EN_AZ_TEKRAR and belirgin_yanlis_mi(b))):
             terimler[b.kelime] += b.adet
         else:
             kalan.append(b)

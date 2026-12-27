@@ -46,6 +46,15 @@ class IngilizceTesti(unittest.TestCase):
             self.assertEqual([(x.kriter, x.kelime) for x in b], [(kriter, kelime)])
             self.assertIn(oneri, b[0].oneri)
 
+    def test_kitaplarda_cikan_yanlis_alarmlar(self):
+        for metin in ["The Japanese idea of “ikigai” means a reason to live.", "We join in eco projects at school.",
+                      "People eat natto, a traditional breakfast in Japan."]:
+            with self.subTest(metin):
+                self.assertEqual([b.kelime for b in self.bul(metin).bulgular], [])
+        sonuc = self.d.denetle([(1, 1, "They f inish school and check the t imetable every day."),
+                                (2, 1, "She has got the the best comprehesion skills.")], "kitap", kitap_turu="ingilizce")
+        self.assertEqual(sorted(b.kelime for b in sonuc.bulgular), ["comprehesion", "the the"])
+
     def test_dogru_metinde_yanlis_alarm_yok(self):
         s = self.bul(DOGRU_METIN)
         self.assertEqual([(b.kelime, b.oneri) for b in s.bulgular], [])

@@ -68,7 +68,12 @@ ETKINLIK_RE = re.compile(
 _NO = r"^(?:\d+\s*\.\s*)*"
 _SON = r"\s*(?:[-–]?\s*\d+)?\s*[.:]?\s*$"
 CALISMA_SATIRI_RE = re.compile(
-    _NO + r"etkinlik\s*[-–]\s*\d+"
+    _NO + r"etkinlik\s*[-–]?\s*\d+"
+    r"|^(?:\d+\s*\.\s*sınıf\s*/\s*)?(?:\d+\s*\.\s*)?(?:tema|ünite|bölüm) sonu (?:ek )?(?:çalışma|değerlendirme|etkinlik|soru)\w*" + _SON +
+    r"|^(?:\d+\s*\.\s*sınıf\s*/\s*)?pekiştirme (?:etkinlik|çalışma)\w*" + _SON +
+    # Yanlışı öğrencinin bulacağı alıştırma: "Paragrafta yazım yanlışları yapılmıştır", "Hatalı kısmı bulup ... yazınız"
+    r"|\byazım (?:ve noktalama )?(?:işareti )?(?:yanlış|hata)\w* (?:yapıl|bul|düzelt|vardır|olan)|\bhatalı (?:kısmı|yeri|kelime|sözcü|cümle)"
+    r"|\byanlış\w* düzelt|\bcümle\w* düzelterek|\b(?:yanlış yazıl|doğru yazılışını|yazım yanlışı bulunan)\w*"
     r"|^(?:\d+\s*\.\s*)+etkinlik\b"
     r"|" + _NO + r"(?:(?:tema|ünite|bölüm)\s*(?:sonu)?\s*/?\s*)?ölçme (?:ve )?değerlendirme(?: soruları| çalışmaları| testi)?" + _SON +
     r"|" + _NO + r"(?:sıra sizde|kontrol noktası|performans görevi|proje görevi|çalışma (?:yaprağı|kâğıdı)|ara değerlendirme"
@@ -279,8 +284,17 @@ def _harf_parcalarini_birlestir(parcalar, atilan=()) -> list:
         else:
             gruplar.append({"x0": x0, "x1": x1, "y0": y0, "y1": y1, "orta": orta, "orta_ilk": orta, "orta_son": orta,
                             "metin": metin, "n": 1, "egik": egik, "en_uzun": len(metin.strip()), "son_kisa": kisa})
+    # Kıvrım kıvrım dizilmiş yazı ("Lilly's lemon muffins" tekerlemesi): yanında eğik parçalar olan kısa ve eğik parça
+    # yığını. Harflerin çoğu eğikse kalan düz parçalar tek başına kelime parçası olur ("oodl", "anca"); hepsi atılır.
+    def kivrimli(g):
+        h = g["y1"] - g["y0"]
+        yakin = [p for p in parcalar if g["x0"] - 2 * h <= p[0] <= g["x1"] + 2 * h and abs((p[1] + p[3]) / 2 - g["orta"]) < 1.5 * h]
+        return len(yakin) >= 6 and sum(p[5] for p in yakin) * 2 > len(yakin) and all(len(p[4].strip()) <= (8 if p[5] else 5) for p in yakin)
+    kivrik = [g for g in gruplar if kivrimli(g)]
+    gruplar = [g for g in gruplar if not any(g is k for k in kivrik)]
     # Yay biçiminde dizilmiş süs yazısı ("Materyalimi Seçiyorum") ve tek başına eğik uzun satır alınmaz.
     atilan = list(atilan)
+    atilan += [(g["x0"], g["y0"], g["x1"], g["y1"]) for g in kivrik]
     kalan = []
     for g in gruplar:
         egim = abs(g["orta_son"] - g["orta_ilk"]) / max(1.0, g["x1"] - g["x0"])
@@ -322,6 +336,33 @@ def vurgulu_kelimeler(span, vurgulu) -> None:
         vurgulu.update(k.replace("I", "ı").replace("İ", "i").lower() for k in kelimeler)
 
 
+def yazi_tipi_say(span, tipler) -> None:
+    """Yazı tipine göre harf sayısı, ş/ğ sayısı ve kelimeler (harfi_eksik_kelimeler için)."""
+    t = tipler.setdefault(span["font"], [0, 0, set()])
+    t[0] += sum(h.isalpha() for h in span["text"])
+    t[1] += len(re.findall("[şğŞĞ]", span["text"]))
+    if not t[1]:
+        t[2].update(re.findall(r"[^\W\d_]+", span["text"].lower()))
+
+
+def harfi_eksik_kelimeler(tipler) -> frozenset:
+    """Bazı süslü yazı tipleri sayfada ş ve ğ gösterir ama PDF'e s ve g diye yazılmıştır ("yasamın kaynagı"). Uzunca bir
+    metinde hiç ş ve ğ geçmiyorsa yazı tipi böyledir; o kelimelerdeki eksik işaret kitabın hatası değildir."""
+    return frozenset().union(*(k for harf, isaretli, k in tipler.values() if harf >= 80 and not isaretli))
+
+
+def ortulenleri_at(normal) -> None:
+    """Başka bir yazının altında kalmış, sayfada görünmeyen eski metni atar: aynı yere sonradan başka yazı basılmıştır."""
+    for i in range(len(normal) - 1, -1, -1):
+        (x0, y0, x1, y1, metin), _ = normal[i]
+        for (a0, b0, a1, b1, m), _ in normal[i + 1:]:              # kontur ve gölge için iki kez basılan yazı atılmaz
+            a, b = metin.strip(), m.strip()
+            if (len(a.split()) > 1 and len(b.split()) > 1 and a not in b and b not in a and abs((y0 + y1) - (b0 + b1)) < 0.4 * (y1 - y0) and abs((y1 - y0) - (b1 - b0)) < 0.4 * (y1 - y0)
+                    and min(x1, a1) - max(x0, a0) > 0.7 * (x1 - x0)):
+                del normal[i]
+                break
+
+
 def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, devam=False,
                   sayac=None) -> tuple[list[str], bool, bool]:
     """Sayfanın metnini okuma sırasıyla verir. Her satır, hemen üstünde ve aynı yatay konumda olan satırın
@@ -339,6 +380,9 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
             if vurgulu is not None:
                 for s in l["spans"]:
                     vurgulu_kelimeler(s, vurgulu)
+            if getattr(sayac, "yazi_tipleri", None) is not None:
+                for s in l["spans"]:
+                    yazi_tipi_say(s, sayac.yazi_tipleri)
             if not metin.strip():
                 continue
             x0, y0, x1, y1 = l["bbox"]
@@ -368,12 +412,13 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
                 atilan.append(tuple(l["bbox"]))
                 continue
             suslu.append((x0, y0, x1, y1, metin, abs(l["dir"][1]) > 0.03))
+    ortulenleri_at(normal)
     bas_harfi_ekle(normal, suslu)
     suslu_satirlar, atilan = _harf_parcalarini_birlestir(suslu, atilan)
     # Büyük puntolu yay biçimli başlığın son, düz kalan parçası ("…A STR ATEJİSİ") da alınmaz.
     duz = []
     for satir, buyuk in sorted(normal, key=lambda n: n[0][0]):
-        if buyuk >= 14 and yay_ucu_mu(satir[:4], atilan):
+        if yay_ucu_mu(satir[:4], atilan) and (buyuk >= 14 or len(satir[4].strip()) <= 16):
             atilan.append(satir[:4])
         else:
             duz.append(satir)

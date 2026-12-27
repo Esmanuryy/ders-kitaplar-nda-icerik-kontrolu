@@ -429,6 +429,54 @@ class GercekKitapHatalari(unittest.TestCase):
             self.assertIn(kelime, [b.kelime for b in denetle(metin)], metin)
 
 
+    def test_her_sinif_kitabinda_cikan_yanlis_alarmlar(self):
+        for metin in ["Sınıfın mevcudu 25 kişidir.", "Tabloda 40 nohutu dörderli gruplayalım.", "Bu konu Nebe suresinde anlatılır.",
+                      "Dolapta pekmez, yala yala bitmez.", "Ayşecik, cik cik cik diye öttü.", "Mekke ve Medine’de (Harameyn) de de gelişme oldu.",
+                      "Bu fetihte Gürcü ve Abaza kuvvetleri yer aldı.", "Her ne kadar sürc-i lisân ettikse özür dileriz.",
+                      "Öğrenci sayısı:........................", "Boşlukları (....) doldurun."]:
+            self.assertEqual([b.kelime for b in denetle(metin)], [], metin)
+        for metin, kelime in [("Öğrenciler dersde sınıfda konuyu işledi.", "dersde"), ("Çalışma kitapı masada duruyor.", "kitapı"),
+                              ("Aileler yaşamlarını sürdüyordu.", "sürdüyordu"), ("Bu şekilleri inceleyek tabloyu doldurun.", "inceleyek")]:
+            self.assertIn(kelime, [b.kelime for b in denetle(metin)], metin)
+
+    def test_harita_adlari_ayrilir(self):
+        adlar = ["Otrar", "Mirbat", "Suğdak", "KEŞİŞKENT", "Kustar", "Lahur", "Kelat", "Acmir", "Marip"]
+        sonuc = self.pdf([(50 + 170 * (i % 3), 90 + 60 * (i // 3), ad, 9) for i, ad in enumerate(adlar)]
+                         + [(50, 400, "Haritada onemli ticaret yolları gösterilmiştir.", 11)], tur="sozel")
+        self.assertEqual([b.kelime for b in sonuc.bulgular], ["onemli"])
+
+    def test_sema_etiketindeki_yanlis_bulunur(self):
+        adlar = ["Filament", "Başcık", "Yumurtalık", "Taç yaprak", "Çanak yaprak", "Çiçek tablası", "Tepecik", "Sap", "Kök"]
+        sonuc = self.pdf([(50 + 170 * (i % 3), 90 + 60 * (i // 3), ad, 9) for i, ad in enumerate(adlar)])
+        self.assertEqual([b.kelime for b in sonuc.bulgular], ["Başcık"])
+
+    def test_eski_metin_sayfasi(self):
+        eski = [(50, 90, "Ona unutduğum bir şey varsa bana yazmasını ve kitabı geri vermesini söyledim.", 11),
+                (50, 160, "Sonra bahçeden çıkıp uzaklara gitdi ve bir daha evimize hiç dönmedi.", 11),
+                (50, 230, "Yaşlı adam bize kılgıl diye seslendi ve kapıyı yavaşça kapattı.", 11),
+                (50, 300, "Çocuk yavuk deseng sözünü duyunca çok sevindi ve hemen annesine koştu.", 11)]
+        yanlis = [(50, 90, "Bu sayfada öğrencilr konuyu işledi ve soruları yanıtladı.", 11),
+                  (50, 160, "Sonra öğretmnle birlikte bahçeye çıktılar, ağaçların altında oturdular.", 11),
+                  (50, 230, "Akşam olunca bütün çocuklr evlerine döndü ve kitaplarını okudu.", 11)]
+        sonuc = self.pdf(eski, yanlis, tur="sozel")
+        self.assertEqual({b.sayfa for b in sonuc.bulgular}, {2})             # eski söz ayrılır, gerçek yanlışlar kalır
+        self.assertEqual(len(sonuc.bulgular), 3)
+        self.assertIn("kılgıl", sonuc.terimler)
+
+    def test_yanlisi_bulduran_etkinlik_atlanir(self):
+        sonuc = self.pdf([(50, 90, "Aşağıdaki paragrafta yazım yanlışları yapılmıştır.", 11), (50, 120, "Bu gorev onemli bir iştir.", 11)])
+        self.assertEqual([b.kelime for b in sonuc.bulgular], [])
+
+    def test_harfi_eksik_yazi_tipi_ve_ortulen_yazi(self):
+        from denetim.pdf import harfi_eksik_kelimeler, ortulenleri_at
+        tipler = {"Suslu": [100, 0, {"kaynagı"}], "Normal": [900, 40, {"onemli"}], "Kisa": [10, 0, {"yapmıs"}]}
+        self.assertEqual(harfi_eksik_kelimeler(tipler), {"kaynagı"})
+        satirlar = [((0, 0, 100, 12, "Look, complete, anwd say."), 0), ((0, 0, 100, 12, "Look, complete, and say."), 0),
+                    ((0, 30, 100, 42, "Kontur yazı"), 0), ((0, 30, 100, 42, "Kontur yazı"), 0)]
+        ortulenleri_at(satirlar)
+        self.assertEqual([s[0][4] for s in satirlar], ["Look, complete, and say.", "Kontur yazı", "Kontur yazı"])
+
+
 class TerimIsaretleme(unittest.TestCase):
     """Bilimsel ad ya da terim olabilecek yazım bulguları hata sayılmaz, ayrıca listelenir."""
 

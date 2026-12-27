@@ -65,6 +65,7 @@ Hata türlerine göre ayrıntılı sonuç: [testler/olcum_sonucu.md](testler/olc
 - **Terimler:** sin, cos, kodon, elektroskop gibi terimler `veri/bilim_terimleri.txt` listesinden tanınır. Listede olmayan ama kitapta italik, kalın ya da birkaç kez aynı biçimde yazılan kelimeler terim sayılır ve ayrı bir kutuda gösterilir.
 - **Sayfa aralığı:** Kitabın tamamı yerine yalnızca bir ünite (örneğin 20–45. sayfalar) denetlenebilir.
 - **Tarama özeti:** Kaç kelimenin tarandığı, kaç hata bulunduğu ve o an listede kaçının gösterildiği yazar; süzgeç ya da arama kullanılınca yenilenir.
+- **Haritalar ve eski metinler:** Harita üzerindeki yer adları hata sayılmaz, ayrılan özel isimlere yazılır. Eski şiir, mektup ya da eski Türkçe metin bulunan sayfalardaki eski sözler (unutduğum, kılgıl) terim kutusunda gösterilir. Yazım yanlışı bulduran alıştırmalar atlanır.
 - **Taranan / tüm kelimeler:** Kitaptan okunan bütün kelimelerin kaçının denetlendiğini gösterir (örneğin 25.336 / 40.677). Aradaki fark atlanan etkinlikler ve düzgün okunamayan yerlerdir; hata oranı taranan kelimelere göre hesaplanır. Resimlerin içindeki yazılar sayılmaz.
 - **Hata tespit oranı ve değerlendirme:** 1000 kelimedeki hata, hatasız kelime oranı, 100 üzerinden puan ve "Çok iyi / İyi / Orta / Zayıf" değerlendirmesi.
 - **Sayfalara göre hata dağılımı:** Hataların hangi sayfalarda yoğunlaştığını gösteren grafik; çubuğa tıklayınca liste o sayfalara süzülür.
@@ -192,6 +193,7 @@ denetim/                Denetim kodu
   ozel_isim.py            Özel isimleri ayırma
   ingilizce.py            İngilizce kitapların denetimi (Türkçe denetimden ayrı çalışır)
   terim.py                Terim olabilecek kelimeleri ayırma
+  sayfa_suzgeci.py        Harita adları, eski metin alıntıları ve süslü yazı tipleri (sayfanın bütününe bakar)
   karsilastirma.py        İki baskıyı karşılaştırma
   degerlendirme.py        Hata oranı, puan ve değerlendirme
   sozluk.py               Zemberek ve Hunspell
@@ -244,6 +246,7 @@ Testler hatalı cümlelerde hatanın bulunduğunu, doğru cümlelerde yanlış a
 - İngilizce kitaplarda dil bilgisi (zamanlar, "she go" gibi özne-yüklem uyumu) denetlenmez; doğruluk oranları yalnızca Türkçe denetim için ölçülmüştür.
 - TDK kapalıyken eski Türkçe terimler (bodun, toygun) ve bazı bilimsel terimler sözlükte bulunmadığı için hata olarak çıkabilir. TDK açıkken bu durum azalır; "Bu hata değil" düğmesiyle de listeye eklenebilir.
 - Etkinlik ya da örnek başlığından sonra, yeni bir konu başlığı gelmezse sayfanın kalanı atlanır; bölümün tam nerede bittiği her zaman anlaşılamaz.
+- Bugünün Türkçesiyle yazılmamış edebî metinlerden alınan tek tük sözler (bilmekdir gibi) yine hata olarak çıkabilir; edebiyat kitaplarında bulgular elle gözden geçirilmelidir.
 - Terim sayılan bir kelime gerçekte yazım hatası olabilir; bu yüzden ayrı kutuda gösterilir.
 - Metni PDF'ten bozuk çıkan paragraflar denetlenmez; site bu sayfaları ayrıca bildirir.
 - Yüklenen PDF, sayfaları gösterilebilsin diye yalnızca bu bilgisayarda geçici klasörde tutulur; site kapanınca silinir.

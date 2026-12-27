@@ -19,10 +19,11 @@ from .kelime import BUYUK_DENETIM_UZUNLUK, kelimeleri_denetle, tdk_adaylari
 from .metin import HARFLER, KELIME_RE, KOD_RE, adresleri_ort, kelime_govdesi, tr_kucuk
 from .noktalama import noktalama_bul
 from .ozel_isim import ozel_isimleri_ayir
-from .pdf import AYRI_YER, BOLUNME, KITAP_TURLERI, MATEMATIK, SUSLU, isareti_sil, kelime_say, metin_paragraflari, paragraflari_birlestir, pdf_paragraflari, pdf_parcalari
+from .pdf import AYRI_YER, BOLUNME, KITAP_TURLERI, harfi_eksik_kelimeler, MATEMATIK, SUSLU, isareti_sil, kelime_say, metin_paragraflari, paragraflari_birlestir, pdf_paragraflari, pdf_parcalari
 from .rapor import Bulgu, bulgulari_birlestir
 from .sozluk import Sozluk, liste_oku, yanlis_sozlugu_oku
 from .terim import terimleri_ayir, terimleri_isaretle
+from .sayfa_suzgeci import sayfaya_gore_ayir
 from .tdk import TDK, OnbellektenTDK, tdk_guvenilir_mi, toplu_sorgula
 
 PROJE = Path(__file__).resolve().parent.parent
@@ -233,6 +234,7 @@ class Denetleyici:
                                      pdf_metni)
         sonuc.bulgular = bulgulari_birlestir(ham)
         terimleri_isaretle(sonuc.bulgular, vurgulu)
+        sonuc.bulgular, sonuc.terimler = terimleri_ayir(sonuc.bulgular)       # natto, elote: italik yabancı sözler
         sonuc.sure = round(time.time() - basla, 1)
         return sonuc
 
@@ -253,10 +255,11 @@ class Denetleyici:
         return OnbellektenTDK(gercek), ("kismen" if cevapsiz > 0.05 else "kullanildi")
 
     def denetle(self, paragraflar, dosya_adi, tdk_kullan=True, ilerleme=None, kitap_turu="sozel",
-                pdf_metni=True, vurgulu=frozenset()) -> Sonuc:
+                pdf_metni=True, vurgulu=frozenset(), eksik_harfli=frozenset()) -> Sonuc:
         """Paragrafların tamamını denetler. ilerleme(aşama, yüzde) ile durum bildirilir.
         kitap_turu: "sozel" (Türkçe, tarih...) ya da "sayisal" (matematik, fizik...).
-        vurgulu: kitapta italik ya da kalın yazılmış kelimeler (terim olabilecekleri işaretlemek için)."""
+        vurgulu: kitapta italik ya da kalın yazılmış kelimeler (terim olabilecekleri işaretlemek için).
+        eksik_harfli: ş ve ğ harflerini PDF'e yanlış yazan süslü yazı tipindeki kelimeler."""
         if kitap_turu not in KITAP_TURLERI:
             raise ValueError(f"Bilinmeyen kitap türü: {kitap_turu}")
         if kitap_turu == "ingilizce":
@@ -298,9 +301,14 @@ class Denetleyici:
                                              pdf_metni)
             if i % 50 == 0 or i == len(paragraflar):
                 ilerleme(f"Metin denetleniyor (paragraf {i}/{len(paragraflar)})", 62 + int(36 * i / len(paragraflar)))
+        eski = Counter()
+        if pdf_metni:
+            ham, eski, adlar = sayfaya_gore_ayir(ham, paragraflar, eksik_harfli, not sayisal)
+            sonuc.ozel_adlar.update(adlar)
         sonuc.bulgular = bulgulari_birlestir(ham)
         terimleri_isaretle(sonuc.bulgular, vurgulu)
         sonuc.bulgular, sonuc.terimler = terimleri_ayir(sonuc.bulgular)
+        sonuc.terimler.update(eski)
         sonuc.okunamayan_sayfalar = sorted(set(okunamayan))
         sonuc.sure = round(time.time() - basla, 1)
         return sonuc
@@ -311,6 +319,7 @@ class Denetleyici:
         Sayısal kitaplarda örnek çözümler, uygulamalar ve alıştırmalar da atlanır."""
         ilerleme = ilerleme or (lambda asama, yuzde: None)
         atlanan, vurgulu, sayac = [], set(), Counter()
+        sayac.yazi_tipleri = {}
         if kitap_turu == "ingilizce":                    # etkinlik başlıkları Türkçe değildir; ingilizce.py kendisi atlar
             parcalar = pdf_parcalari(str(yol), lambda s, t: ilerleme(
                 f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(55 * s / t)), aralik=aralik, vurgulu=vurgulu)
@@ -326,7 +335,7 @@ class Denetleyici:
             f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(18 * s / t)), etkinlik_atla, atlanan,
             kitap_turu == "sayisal", aralik, vurgulu, sayac))
         sonuc = self.denetle(paragraflar, dosya_adi or Path(yol).name, tdk_kullan, ilerleme, kitap_turu,
-                             vurgulu=frozenset(vurgulu))
+                             vurgulu=frozenset(vurgulu), eksik_harfli=harfi_eksik_kelimeler(sayac.yazi_tipleri))
         sonuc.etkinlik_sayfalari = atlanan
         sonuc.atlanan_kelime += sayac["atlanan"]
         sonuc.aralik = aralik

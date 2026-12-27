@@ -122,3 +122,5 @@ bratwurst
 baklava
 pide
 ayran
+eco
+nata
