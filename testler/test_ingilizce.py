@@ -152,6 +152,32 @@ class IngilizceTesti(unittest.TestCase):
         s = self.pdf([(40, "He is very tall. she is short and has got long hair.")])
         self.assertEqual([(b.kelime, b.oneri) for b in s.bulgular], [("she", "She")])
 
+    def test_genis_sozluk(self):
+        """Amerikan sözlüğünde olmayan anlamlı kelimeler ve birleşik kelimeler hata değildir; gerçek yanlışlar bulunur."""
+        dogru = ("We learn about cybersecurity and cyberattacks. The rainforest is biodiverse, but overfishing and overhunting are "
+                 "dangerous. The storyline is good. He ate an omelette and two mooncakes in a house with three storeys. "
+                 "Hatchlings need the sea. They like falafel, miso soup and kung fu films.")
+        self.assertEqual([b.kelime for b in self.pdf([(40 + 14 * i, c) for i, c in enumerate(dogru.split(". "))]).bulgular], [])
+        yanlis = "enviroment goverment definately seperate tommorow becausethey sciense charcater".split()
+        for k in yanlis:
+            with self.subTest(k):
+                self.assertEqual([b.kelime for b in self.pdf([(40, f"They were talking about the {k} at school.")]).bulgular], [k])
+
+    def test_pdf_ozel_adlar(self):
+        """Tamamı büyük harfli adlar, kitap adı ve yabancı yer adları hata sayılmaz; büyük harfli yazım yanlışı bulunur."""
+        s = self.pdf([(40, "WAYMARK"), (90, "Dr. Kamile IPEKEL"), (140, "Torres del Paine National Park is very beautiful."),
+                      (190, "Geronticus eremita is a special bird that lives in Birecik."), (240, "THE ENVIROMENT AND US")])
+        self.assertEqual([b.kelime for b in s.bulgular], ["ENVIROMENT"])
+
+    def test_pdf_harfli_maddeler(self):
+        """Noktasız harfle başlayan etkinlikler (a  Listen...) atlanır; Exercise a / Exercise i harfleri hata değildir."""
+        s = self.pdf([(40, "a \tListen to the audio and circle the wrods."), (90, "h \tWrite a blog page about natural disastrs."),
+                      (140, "one hapy family")])
+        self.assertEqual((s.bulgular, s.etkinlik_sayfalari), ([], [1]))
+        s = self.pdf([(40, "Listen to the audio in Exercise a again and use Exercise a and the list."),
+                      (90, "Write a similar paragraph in Exercise i about your country.")], etkinlik_atla=False)
+        self.assertEqual([b.kelime for b in s.bulgular], [])
+
     def test_pdf_uzak_sayfalar_birlesmez(self):
         """Küçük harfle başlayan satır, başka bir sayfadaki yarım satıra eklenmez; hata doğru sayfada gösterilir."""
         s = self.pdf([(40, "Future jobs")], [(40, "Our town")], [(40, "talk about the freinds in our town and the places near the school.")])

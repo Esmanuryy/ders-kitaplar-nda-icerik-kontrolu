@@ -203,7 +203,7 @@ veri/                   Kelime listeleri
   ozel_isimler.txt        Büyük harfle başlaması gereken özel isimler
   izinli_kelimeler.txt    Sözlükte olmayan ama doğru kelimeler ("Bu hata değil" ile eklenenler dahil)
   *_en.txt                İngilizce kitaplar için aynı listeler
-sozluk/                 Türkçe Hunspell sözlüğü
+sozluk/                 Türkçe ve İngilizce (İngiltere) Hunspell sözlükleri
 templates/index.html    Sitenin sayfası
 static/                 Görünüm (stil.css) ve davranış (uygulama.js)
 testler/                Otomatik testler ve doğruluk ölçümü metni
@@ -250,6 +250,7 @@ Testler hatalı cümlelerde hatanın bulunduğunu, doğru cümlelerde yanlış a
 ## Kaynaklar
 
 - İngilizce Hunspell sözlüğü (en_US): [spylls](https://github.com/zverok/spylls) paketiyle gelir
+- İngiltere İngilizcesi sözlüğü (en_GB): [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries) (LGPL, `sozluk/README_en_GB.txt`)
 - Türkçe Hunspell sözlüğü: [tdd-ai/hunspell-tr](https://github.com/tdd-ai/hunspell-tr) (MPL-2.0, `sozluk/LICENSE`)
 - Argo listesinin bir bölümü: [ooguz/turkce-kufur-karaliste](https://github.com/ooguz/turkce-kufur-karaliste) (CC BY-SA 4.0)
 - Zemberek (zemberek-python), PyMuPDF, spylls, Flask, TDK sözlük servisi (sozluk.gov.tr)
