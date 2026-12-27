@@ -47,6 +47,7 @@ def degerlendir(sonuc) -> dict:
 
     return {
         "kelime": kelime,
+        "toplam_kelime": kelime + getattr(sonuc, "atlanan_kelime", 0),   # atlanan bölümlerdeki kelimelerle birlikte
         "sayfa": sonuc.sayfa_sayisi,
         "hata": toplam,                                  # hataların kitapta geçtiği toplam yer sayısı
         "farkli_hata": len(sonuc.bulgular),

@@ -8,6 +8,30 @@ PDF formatındaki bir ders kitabını okur. Argo ifadeleri, yazım hatalarını 
 
 ![Ana sayfa](docs/ana_sayfa.png)
 
+**İçindekiler:** [Projenin amacı](#projenin-amacı) · [Kullanılan teknolojiler](#kullanılan-teknolojiler) · [Kurulum](#kurulum) · [Çalıştırma](#çalıştırma) · [Klasör yapısı](#klasör-yapısı) · [Projeyi geliştirmek](#projeyi-geliştirmek) · [Testler](#testler)
+
+## Projenin amacı
+
+Ders kitapları yüzlerce sayfadır ve yazım hatalarını gözle aramak uzun sürer. Bu proje, kitabı okuyan kişiye yardımcı olmak için kitabın tamamını tarar ve şüpheli yerleri sayfa numarasıyla gösterir. Kitabın dosyasını değiştirmez; son kararı kitabı inceleyen kişi verir.
+
+Denetim yapay zekâ ile değil, sözlükler ve yazım kurallarıyla yapılır. Bu yüzden her bulgunun nedeni açıklanabilir.
+
+## Kullanılan teknolojiler
+
+| Teknoloji | Sürüm | Ne için kullanılıyor? |
+|---|---|---|
+| Python | 3.12 | Projenin programlama dili |
+| Flask | 3.1.3 | Web sitesi |
+| PyMuPDF | 1.28.2 | PDF'ten metin okuma, sayfa resmi ve PDF rapor |
+| spylls | 0.1.7 | Hunspell yazım sözlüklerini kullanma (Türkçe ve İngilizce) |
+| zemberek-python | 0.2.3 | Türkçe kelimelerin kökünü ve eklerini çözme |
+| requests | 2.34.2 | TDK sözlük servisine bağlanma |
+| HTML, CSS, JavaScript | - | Sitenin sayfası; ek bir kütüphane kullanılmaz |
+| unittest | Python ile gelir | Otomatik testler |
+| Git, GitHub Actions | - | Sürüm takibi ve testlerin her gönderimde çalışması |
+
+**Veritabanı:** Projede veritabanı yoktur. Kelime listeleri ve son denetimler `veri/` klasöründe düz metin ve JSON dosyalarında tutulur, bu yüzden ayrıca bir veritabanı kurmak gerekmez.
+
 ## Neleri bulur?
 
 | Kriter | Nasıl bakılır | Örnek |
@@ -36,10 +60,11 @@ Hata türlerine göre ayrıntılı sonuç: [testler/olcum_sonucu.md](testler/olc
 - **Kitap türü:** Kitap yüklenmeden önce seçilmesi zorunludur.
   - **Sözel ders** (Türkçe, tarih, coğrafya, hayat bilgisi…): bütün kurallar uygulanır.
   - **Sayısal ders** (matematik, fizik, kimya, biyoloji…): formüller, işaretler ve değişkenler hata sayılmaz; örnek çözümler, uygulamalar ve alıştırmalar atlanır.
-  - **İngilizce ders:** Türkçe kurallar ve TDK yerine İngilizce sözlük ve İngilizce kurallar kullanılır. Yazım hataları, büyük harf (Monday, English, I), a/an, noktalama ve argo denetlenir. Amerikan ve İngiliz yazımlarının ikisi de doğru sayılır; Türkçe paragraflar ve "Find the mistakes" gibi alıştırmalar atlanır.
+  - **İngilizce ders:** Türkçe kurallar ve TDK yerine İngilizce sözlük ve İngilizce kurallar kullanılır. Yazım hataları, büyük harf (Monday, English, I), a/an, noktalama ve argo denetlenir. Amerikan ve İngiliz yazımlarının ikisi de doğru sayılır; Türkçe paragraflar atlanır. "Listen and fill in the blanks" gibi yönergelerle başlayan etkinlikler, kelime kutuları, şıklar ve öz değerlendirme tabloları da atlanır; aralarındaki okuma parçaları denetlenir.
 - **Etkinlikleri atlama:** "1. ETKİNLİK", "Sıra Sizde", "Ölçme ve Değerlendirme" gibi bölümler atlanır; bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır.
 - **Sayfa aralığı:** Kitabın tamamı yerine yalnızca bir ünite (örneğin 20–45. sayfalar) denetlenebilir.
 - **Tarama özeti:** Kaç kelimenin tarandığı, kaç hata bulunduğu ve o an listede kaçının gösterildiği yazar; süzgeç ya da arama kullanılınca yenilenir.
+- **Taranan / tüm kelimeler:** Kitaptan okunan bütün kelimelerin kaçının denetlendiğini gösterir (örneğin 25.336 / 40.677). Aradaki fark atlanan etkinlikler ve düzgün okunamayan yerlerdir; hata oranı taranan kelimelere göre hesaplanır. Resimlerin içindeki yazılar sayılmaz.
 - **Hata tespit oranı ve değerlendirme:** 1000 kelimedeki hata, hatasız kelime oranı, 100 üzerinden puan ve "Çok iyi / İyi / Orta / Zayıf" değerlendirmesi.
 - **Sayfalara göre hata dağılımı:** Hataların hangi sayfalarda yoğunlaştığını gösteren grafik; çubuğa tıklayınca liste o sayfalara süzülür.
 - **Sayfa görüntüleyici:** Sayfa numarasına tıklanınca kitabın o sayfası açılır ve hatalı kelime sarıyla işaretlenir.
@@ -68,21 +93,49 @@ flowchart LR
 
 ## Kurulum
 
-Python 3.12 gerekir (Zemberek yeni Python sürümleriyle uyumsuzdur).
+Kurulum için internet bağlantısı gerekir. Adımlar Windows içindir; diğer sistemler aşağıda ayrıca yazıyor.
+
+**1. Python 3.12'yi kurun.** [python.org/downloads](https://www.python.org/downloads/) sayfasından bir **3.12** sürümü indirin. Kurulumda "Add python.exe to PATH" kutusunu işaretleyin. Zemberek daha yeni Python sürümleriyle çalışmaz. Bilgisayarda başka bir Python sürümü varsa silmeniz gerekmez. Kurulduğunu kontrol etmek için:
+
+```
+py -3.12 --version
+```
+
+**2. Proje klasörünü açın.** ZIP dosyasını bir klasöre çıkarın. `app.py` dosyasının bulunduğu klasörde boş bir yere Shift tuşuyla sağ tıklayıp PowerShell'i açın. Projeyi GitHub'dan almak isterseniz:
+
+```
+git clone https://github.com/Esmanuryy/ders-kitaplar-nda-icerik-kontrolu.git
+cd ders-kitaplar-nda-icerik-kontrolu
+```
+
+**3. Kütüphaneleri kurun.** Gereken bütün kütüphaneler sürümleriyle `requirements.txt` dosyasında yazar:
 
 ```
 py -3.12 -m pip install -r requirements.txt
 ```
 
-## Kullanım
+**4. Kurulumu deneyin.** Sonunda `OK` yazıyorsa kurulum tamamdır:
 
-**Web sitesi:** `Siteyi Ac.bat` dosyasına (ya da masaüstündeki kısayola) çift tıklayın. Site açılır ve tarayıcıda kendiliğinden gösterilir. Kapatmak için siyah pencereyi kapatın. Ana sayfadaki "Örnek bir denetimi deneyin" bağlantısı hazır bir örneği denetler.
+```
+py -3.12 -m unittest discover -s testler
+```
+
+**macOS ve Linux:** Komutlarda `py -3.12` yerine `python3.12` yazın. `Siteyi Ac.bat` yalnızca Windows'ta çalışır; siteyi `python3.12 app.py` ile açın.
+
+## Çalıştırma
+
+**Web sitesi:** `Siteyi Ac.bat` dosyasına çift tıklayın. Site açılır ve tarayıcıda kendiliğinden gösterilir. Kapatmak için siyah pencereyi kapatın.
 
 Komut satırından açmak için:
 ```
 py -3.12 app.py
 ```
-Adres: `http://127.0.0.1:5000`
+Sonra tarayıcıda `http://127.0.0.1:5000` adresini açın.
+
+**İlk deneme:**
+1. Ana sayfadaki "Örnek bir denetimi deneyin" bağlantısına basın; hazır bir metin denetlenir.
+2. "Yeni denetim"e basıp kitap türünü seçin ve projeyle gelen `ornek_kitap.pdf` dosyasını yükleyin.
+3. "Denetimi başlat"a basın. Düğmelerin ne işe yaradığı üstteki "Yardım" penceresinde yazar.
 
 **Komut satırı:**
 ```
@@ -96,6 +149,16 @@ py -3.12 denetle.py kitap.pdf --tur ingilizce # İngilizce ders kitabı
 
 **Örnek PDF:** `ornek_kitap.pdf` içinde bilerek bırakılmış hatalar var. Yeniden üretmek için: `py -3.12 ornek_pdf_olustur.py`
 
+**Sık karşılaşılan sorunlar**
+
+| Sorun | Çözüm |
+|---|---|
+| `No suitable Python runtime found` | Python 3.12 kurulu değildir; 1. adımı yapın. |
+| `No module named 'typing.io'` | Program başka bir Python sürümüyle açılmıştır; komutu `py -3.12` ile başlatın. |
+| `No module named 'flask'` ya da `'pkg_resources'` | Kütüphaneler eksiktir; 3. adımı yeniden yapın. |
+| "TDK'ye ulaşılamadı" uyarısı | Denetim bilgisayardaki sözlükle devam eder. Sitede TDK seçeneğini kapatabilirsiniz. |
+| Site açılmıyor, 5000 numaralı kapı dolu | Açık kalan eski site penceresini kapatıp yeniden deneyin. |
+
 ## İnternette yayınlama
 
 Site bir sunucuda da çalışabilir. [Render](https://render.com) için `render.yaml` hazırdır:
@@ -108,12 +171,17 @@ Kendi bilgisayarınızda ağdaki diğer cihazlara açmak için `DENETLEYICI_HOST
 
 Not: Yayındaki sitede "Bu hata değil" ile eklenen kelimeler ve son denetimler sunucuda tutulur ve siteyi kullanan herkes için geçerlidir; ücretsiz sunucularda site yeniden başlayınca sıfırlanır.
 
-## Proje yapısı
+## Klasör yapısı
 
 ```
+Siteyi Ac.bat           Çift tıklayınca siteyi açar (Windows)
+requirements.txt        Gereken kütüphaneler ve sürümleri
 app.py                  Web sitesi (Flask)
 denetle.py              Komut satırı
 olcum.py                Doğruluk ölçümü
+ornek_kitap.pdf         Denemek için hatalı örnek kitap
+ornek_pdf_olustur.py    Örnek kitabı üreten betik
+render.yaml             İnternette yayınlama ayarları
 denetim/                Denetim kodu
   denetleyici.py          Hepsini birleştiren Denetleyici sınıfı
   pdf.py                  PDF'ten paragraf çıkarma (bozuk harf, sütun, tireleme, formül düzeltmeleri)
@@ -122,6 +190,8 @@ denetim/                Denetim kodu
   noktalama.py            Noktalama ve tekrar kuralları
   ozel_isim.py            Özel isimleri ayırma
   ingilizce.py            İngilizce kitapların denetimi (Türkçe denetimden ayrı çalışır)
+  terim.py                Terim olabilecek kelimeleri işaretleme
+  karsilastirma.py        İki baskıyı karşılaştırma
   degerlendirme.py        Hata oranı, puan ve değerlendirme
   sozluk.py               Zemberek ve Hunspell
   tdk.py                  TDK sözlük istemcisi (önbellekli)
@@ -134,11 +204,28 @@ veri/                   Kelime listeleri
   izinli_kelimeler.txt    Sözlükte olmayan ama doğru kelimeler ("Bu hata değil" ile eklenenler dahil)
   *_en.txt                İngilizce kitaplar için aynı listeler
 sozluk/                 Türkçe Hunspell sözlüğü
-templates/, static/     Sitenin sayfası, görünümü ve davranışı
+templates/index.html    Sitenin sayfası
+static/                 Görünüm (stil.css) ve davranış (uygulama.js)
 testler/                Otomatik testler ve doğruluk ölçümü metni
+  test_denetim.py         Türkçe denetim ve PDF okuma
+  test_ingilizce.py       İngilizce denetim
+  test_site.py            Sitenin kendisi
 docs/                   README ekran görüntüleri
 .github/workflows/      GitHub'da her gönderimde çalışan testler
 ```
+
+## Projeyi geliştirmek
+
+| Ne değişecek? | Nereye bakılır? |
+|---|---|
+| Argo listesine kelime eklemek | `veri/argo_listesi.txt`, her satıra bir kelime |
+| Sık yapılan bir yanlışı eklemek | `veri/yaygin_yanlislar.txt`, `yanlış=doğru` biçiminde |
+| Hata sayılan doğru bir kelimeyi eklemek | `veri/izinli_kelimeler.txt` ya da sitedeki "Bu hata değil" düğmesi |
+| Noktalama kuralı eklemek | `denetim/noktalama.py` |
+| Puan hesabını değiştirmek | `denetim/degerlendirme.py` |
+| Sitenin yazıları ve görünümü | `templates/index.html`, `static/stil.css` |
+
+Değişiklikten sonra site kapatılıp yeniden açılır ve testler çalıştırılır.
 
 ## Testler
 

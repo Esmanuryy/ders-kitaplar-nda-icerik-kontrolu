@@ -16,6 +16,7 @@ from pathlib import Path
 
 from denetim import Denetleyici, csv_yaz, degerlendir, html_yaz
 from denetim.degerlendirme import sayi_yaz
+from denetim.metin import sayfa_listesi
 
 
 def main():
@@ -55,7 +56,7 @@ def main():
     print("  Not: " + d["not"] + "\n")
     print("Ayrılan özel isimler: " + (", ".join(a for a, _ in sonuc.ozel_adlar.most_common(30)) or "yok"))
     if sonuc.etkinlik_sayfalari:
-        print("Etkinlik bölümü atlanan sayfalar: " + ", ".join(map(str, sonuc.etkinlik_sayfalari)))
+        print("Etkinlik bölümü atlanan sayfalar: " + sayfa_listesi(sonuc.etkinlik_sayfalari))
     if sonuc.okunamayan_sayfalar:
         print("Metni okunamayan sayfalar: " + ", ".join(map(str, sonuc.okunamayan_sayfalar)))
     print()

@@ -176,6 +176,25 @@ class SiteTesti(unittest.TestCase):
         self.assertEqual(self.kelimeler(self.bekle(self.pdf_gonder(pdf, etkinlik="1"))), [])
         self.assertEqual(self.kelimeler(self.bekle(self.pdf_gonder(pdf, etkinlik="0"))), ["guzel"])
 
+    def test_taranan_ve_tum_kelimeler(self):
+        """Etkinlik atlanınca taranan kelime azalır, kitaptaki tüm kelimeler aynı kalır."""
+        with pymupdf.open() as belge:
+            sayfa = belge.new_page()
+            for y, yazi in [(60, "Bu kitapta resimler var."), (160, "Etkinlik"), (260, HATALI_METIN)]:
+                sayfa.insert_text((50, y), yazi, fontsize=11)
+            pdf = belge.tobytes()
+        def sayilar(durum):
+            d = durum["sonuc"]["degerlendirme"]
+            return d["kelime"], d["toplam_kelime"]
+        tum = 4 + 1 + len(HATALI_METIN.split())
+        self.assertEqual(sayilar(self.bekle(self.pdf_gonder(pdf, etkinlik="1"))), (4, tum))
+        self.assertEqual(sayilar(self.bekle(self.pdf_gonder(pdf, etkinlik="0"))), (tum, tum))
+        kelime = len(HATALI_METIN.split())
+        self.assertEqual(sayilar(self.bekle(self.metin_gonder())), (kelime, kelime))
+        # "Bu hata değil" denince puan yeniden hesaplanır, tüm kelimelerin sayısı kaybolmaz
+        d = self.istemci.post("/degerlendir", json={"kelime": 80, "toplam_kelime": 100, "sayfa": 1, "bulgular": []}).get_json()
+        self.assertEqual((d["kelime"], d["toplam_kelime"]), (80, 100))
+
     def test_iki_baski_karsilastirilir(self):
         self.bekle(self.pdf_gonder(ornek_pdf("Bu kitapta guzel resimler var.", "Herkez okula gitti."), "eski.pdf"))
         eski = self.is_id
@@ -238,7 +257,7 @@ class SayfaTesti(unittest.TestCase):
     def test_yardim_butun_secenekleri_anlatir(self):
         yardim = self.sayfa.split('id="yardim"')[1]
         for ad in ["PDF yükle", "Metin yapıştır", "Örnek hatalı metni yükle", "TDK sözlüğünü kullan",
-                   "Etkinlik ve çalışmaları atla", "Sayfa aralığı", "Kalite puanı", "Bu hata değil", "Düzelttim",
+                   "Etkinlik ve çalışmaları atla", "Sayfa aralığı", "Taranan / tüm kelimeler", "Kalite puanı", "Bu hata değil", "Düzelttim",
                    "Terim olabilir", "PDF rapor", "HTML rapor", "Excel (CSV)", "Başka baskıyla karşılaştır", "Yeni denetim"]:
             with self.subTest(ad):
                 self.assertIn(ad, yardim)

@@ -11,6 +11,17 @@ BUYUK_HARF = "A-ZÇĞİÖŞÜ"
 TR_ALFABE = "abcçdefgğhıijklmnoöprsştuüvyz"
 
 # Bir kelime ve varsa kesme işaretinden sonra gelen eki: Ankara'da, PDF’den
+def sayfa_listesi(sayfalar) -> str:
+    """[11, 12, 13, 20] -> "11–13, 20" """
+    gruplar = []
+    for s in sayfalar:
+        if gruplar and s == gruplar[-1][1] + 1:
+            gruplar[-1][1] = s
+        else:
+            gruplar.append([s, s])
+    return ", ".join(str(a) if a == b else f"{a}, {b}" if b == a + 1 else f"{a}–{b}" for a, b in gruplar)
+
+
 KELIME_RE = re.compile(rf"[{HARFLER}]+(?:['’][{HARFLER}]+)?")
 # Bilerek uzatılmış söyleyiş: İnanılmaaaaaz, çooook
 UZATMA_RE = re.compile(rf"([{HARFLER}])\1\1")

@@ -335,6 +335,7 @@ def yeniden_degerlendir():
         if any(b.kriter not in ("ARGO", "YAZIM", "NOKTALAMA") or b.adet < 1 for b in bulgular):
             raise ValueError
         sonuc = SimpleNamespace(bulgular=bulgular, kelime_sayisi=max(0, int(veri.get("kelime", 0))),
+                                atlanan_kelime=max(0, int(veri.get("toplam_kelime", 0)) - int(veri.get("kelime", 0))),
                                 sayfa_sayisi=max(0, int(veri.get("sayfa", 0))))
     except (KeyError, TypeError, ValueError):
         return hata("Geçersiz istek.")

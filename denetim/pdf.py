@@ -14,6 +14,8 @@ import unicodedata
 
 import pymupdf
 
+from .metin import KELIME_RE, adresleri_ort
+
 # Eski Türkçe yazı tiplerinde PDF'ten bozuk çıkan harfler. Bu harfler Türkçede kullanılmaz, o yüzden yalnızca
 # görüldüğü blokta düzeltilir.
 BOZUK_YAZI_TIPLERI = [
@@ -62,6 +64,12 @@ ICINDEKILER_RE = re.compile(r"(?:\.{3,}|…{2,})\s*\d*\s*$|\t\s*\d+\s*$")
 UST_BILGI_RE = re.compile(r"\d+|\d+\.\s*(?:Tema|TEMA)\b(?:\s*[/|–-].*)?|[A-ZÇĞİÖŞÜ][a-zçğıöşü]+")   # 54, "1. Tema / Sayılar", "Yaşam"
 YONERGE_RE = re.compile(r"[a-zçğıöşü](?:ınız|iniz|unuz|ünüz)\b")              # yazınız, inceleyiniz, cevaplayınız
 KONU_BASLIGI_RE = re.compile(r"^\d+\.\d+\.?\s+\S")                            # 1.6. ORGANİK MOLEKÜLLER
+
+
+def kelime_say(metin: str) -> int:
+    """Metindeki kelime sayısı. Satır sonunda bölünen kelime bir, matematik işaretleri sıfır sayılır."""
+    metin = re.sub(r"[-­][ \t]*\n\s*(?=[a-zçğıöşü])", "", metin.replace(MATEMATIK, " "))
+    return len(KELIME_RE.findall(adresleri_ort(metin.replace(BOLUNME, "").replace(SUSLU, ""))))
 
 
 def etkinlik_devami_mi(satirlar) -> bool:
@@ -204,12 +212,14 @@ def vurgulu_kelimeler(span, vurgulu) -> None:
         vurgulu.update(k.replace("I", "ı").replace("İ", "i").lower() for k in kelimeler)
 
 
-def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, devam=False) -> tuple[list[str], bool, bool]:
+def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, devam=False,
+                  sayac=None) -> tuple[list[str], bool, bool]:
     """Sayfanın metnini okuma sırasıyla verir. Her satır, hemen üstünde ve aynı yatay konumda olan satırın
     devamı sayılır; böylece yan yana sütunlar karışmaz. Dikey ve yay biçimli süs yazıları alınmaz.
     vurgulu verilirse sayfada italik ya da kalın yazılmış kelimeler bu kümeye eklenir.
     devam: önceki sayfadaki etkinlik sayfa sonuna kadar sürüyordu; bu sayfa onun devamıysa yeni konu başlığına
-    kadar atlanır. Döndürür: (metinler, sayfada atlanan etkinlik var mı, etkinlik sayfa sonunda sürüyor mu)."""
+    kadar atlanır. sayac verilirse atlanan bölümlerdeki kelimeler sayac["atlanan"] sayısına eklenir.
+    Döndürür: (metinler, sayfada atlanan etkinlik var mı, etkinlik sayfa sonunda sürüyor mu)."""
     bayrak = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_LIGATURES & ~pymupdf.TEXT_PRESERVE_IMAGES
     normal, suslu, gorulen, atilan = [], [], [], []
     for blok in sayfa.get_text("dict", flags=bayrak)["blocks"]:
@@ -262,6 +272,7 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
 
     # Etkinlik başlığı varsa, başlığın olduğu yerden sayfa sonuna kadar olan metin alınmaz.
     etkinlik_y, suruyor = None, False
+    butun_satirlar = satirlar
     if etkinlik_atla and sayisal and devam and etkinlik_devami_mi(satirlar):
         konu_y = next((s[1] for s in satirlar if KONU_BASLIGI_RE.match(s[4].strip())), None)
         satirlar = [s for s in satirlar if konu_y is not None and s[1] >= konu_y - 3]
@@ -271,6 +282,9 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
         if baslik_y is not None:
             satirlar = [s for s in satirlar if s[1] < baslik_y - 3]
             etkinlik_y, suruyor = baslik_y, True
+    if sayac is not None and len(satirlar) < len(butun_satirlar):
+        kalan = {id(s) for s in satirlar}
+        sayac["atlanan"] += kelime_say("\n".join(s[4] for s in butun_satirlar if id(s) not in kalan))
 
     parcalar = []
     for x0, y0, x1, y1, metin in satirlar:
@@ -312,9 +326,11 @@ def _acik_kalmis(metin: str) -> bool:
     return len(metin) < EN_FAZLA_BIRLESIK and (tirnak or metin.count("(") > metin.count(")"))
 
 
-def paragraflari_birlestir(parcalar):
+def paragraflari_birlestir(parcalar, yakin=False):
     """(sayfa, metin) parçalarından (sayfa, paragraf_no, metin) üretir. Bölünmüş cümleleri birleştirir:
-    küçük harfle devam eden parça son yarım paragrafa, açık kalan tırnak/parantezin devamı öncekine eklenir."""
+    küçük harfle devam eden parça son yarım paragrafa, açık kalan tırnak/parantezin devamı öncekine eklenir.
+    yakin (İngilizce kitaplar): parça yalnızca aynı ya da bir önceki sayfadaki uzunca bir paragrafa eklenir. Bu
+    kitaplarda küçük harfle başlayan kelime kutuları ve tablolar çoktur; uzak bir sayfaya eklenmemelidir."""
     bekleyen, son_sayfa, par_no = [], None, 0
     for sayfa_no, metin in parcalar:
         if sayfa_no != son_sayfa:
@@ -324,7 +340,8 @@ def paragraflari_birlestir(parcalar):
         if len(metin) < 3 or metin.isdigit():                 # sayfa numarası gibi parçalar
             continue
         if re.match(r"[a-zçğıöşü]", metin):
-            onceki = next((p for p in reversed(bekleyen) if _yarim_kalmis(p[2]) and SUSLU not in p[2]), None)
+            onceki = next((p for p in reversed(bekleyen) if _yarim_kalmis(p[2]) and SUSLU not in p[2]
+                           and (not yakin or sayfa_no - p[0] <= 1 and len(p[2].split()) >= 6)), None)
             if onceki:
                 if onceki[2].endswith("-") and onceki[2][-2:-1].isalpha():
                     onceki[2] = onceki[2][:-1] + BOLUNME + metin          # sayfa/sütun sonunda bölünen kelime
@@ -342,7 +359,7 @@ def paragraflari_birlestir(parcalar):
 
 
 def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False, aralik=None,
-                  vurgulu=None):
+                  vurgulu=None, sayac=None):
     """PDF'teki her metin parçasını (sayfa_no, metin) olarak verir. etkinlik_atla açıksa etkinlik bölümleri alınmaz
     ve bu sayfaların numaraları atlanan listesine eklenir. aralik=(ilk, son): yalnızca bu sayfalar okunur.
     vurgulu verilirse kitapta italik ya da kalın yazılmış kelimeler bu kümeye eklenir."""
@@ -353,7 +370,8 @@ def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sa
         suruyor = False
         for sayfa_no in range(ilk, son + 1):
             sayfa = belge[sayfa_no - 1]
-            bloklar, etkinlik_var, suruyor = sayfa_bloklari(sayfa, etkinlik_atla, sayisal, vurgulu, devam=suruyor)
+            bloklar, etkinlik_var, suruyor = sayfa_bloklari(sayfa, etkinlik_atla, sayisal, vurgulu, devam=suruyor,
+                                                         sayac=sayac)
             if etkinlik_var and atlanan is not None:
                 atlanan.append(sayfa_no)
             for blok in bloklar:
@@ -365,9 +383,10 @@ def pdf_parcalari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sa
 
 
 def pdf_paragraflari(yol: str, ilerleme=None, etkinlik_atla=False, atlanan=None, sayisal=False, aralik=None,
-                     vurgulu=None):
+                     vurgulu=None, sayac=None):
     """PDF'teki paragrafları (sayfa_no, paragraf_no, metin) olarak verir."""
-    return paragraflari_birlestir(pdf_parcalari(yol, ilerleme, etkinlik_atla, atlanan, sayisal, aralik, vurgulu))
+    return paragraflari_birlestir(pdf_parcalari(yol, ilerleme, etkinlik_atla, atlanan, sayisal, aralik, vurgulu,
+                                               sayac))
 
 
 def metin_paragraflari(metin: str) -> list:

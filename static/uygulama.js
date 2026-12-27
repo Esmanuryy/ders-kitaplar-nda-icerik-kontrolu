@@ -394,14 +394,17 @@
     const d = sonuc.degerlendirme, toplam = sonuc.toplam_bulgu;
     const yer = sonuc.kesildi ? d.hata : sonuc.bulgular.reduce((t, b) => t + b.adet, 0);
     const p = $("#tarama-ozeti");
-    p.replaceChildren(el("b", null, sayi(d.kelime) + " kelime"), " tarandı. ");
+    if (d.toplam_kelime > d.kelime) {
+      p.replaceChildren(el("b", null, sayi(d.toplam_kelime) + " kelimenin"), " ", el("b", null, sayi(d.kelime) + " tanesi"), " tarandı. ");
+    } else {
+      p.replaceChildren(el("b", null, sayi(d.kelime) + " kelime"), " tarandı. ");
+    }
     if (!toplam) {
       p.append("Hata bulunmadı.");
     } else {
       p.append(el("b", null, sayi(toplam) + " farklı hata"), " bulundu" + (yer > toplam ? ", bunlar toplam " + sayi(yer) + " yerde geçiyor. " : ". "),
         "Şu anda ", el("b", null, gorunen === toplam ? "hepsi" : sayi(gorunen) + " tanesi"), " gösteriliyor.");
     }
-    if (sonuc.etkinlik_sayfalari && sonuc.etkinlik_sayfalari.length) p.append(" Atlanan bölümlerdeki kelimeler bu sayıya dahil değildir.");
   }
 
   function listeyiCiz(ekle = false) {
@@ -481,8 +484,10 @@
     const [tur, mesaj] = TDK_MESAJ[s.tdk_durum] || TDK_MESAJ.kapali;
     bildirim(tur, mesaj);
     if (s.etkinlik_sayfalari && s.etkinlik_sayfalari.length) {
-      bildirim("bilgi", "Etkinlik ve çalışma bölümleri denetlenmedi (" + s.etkinlik_sayfalari.length + " sayfa). Bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır. Sayfalar: "
-        + s.etkinlik_sayfalari.join(", ") + ".");
+      bildirim("bilgi", "Etkinlik ve çalışma bölümleri denetlenmedi (" + s.etkinlik_sayfalari.length + " sayfada). "
+        + (s.dil === "en" ? "Yönergeler, sorular, boşluk doldurmalar ve kelime kutuları atlandı; aynı sayfalardaki okuma parçaları denetlendi."
+          : "Bu bölümlerdeki yanlışlar öğrenci bulsun diye bilerek yazılır.")
+        + " Sayfalar: " + sayfaListesi(s.etkinlik_sayfalari) + ".");
     }
     if (s.okunamayan_sayfalar.length) {
       bildirim("dikkat", "Şu sayfalarda bazı paragrafların metni PDF'ten bozuk çıktı ya da " + (s.dil === "en" ? "İngilizce" : "Türkçe") + " değil; bu paragraflar denetlenmedi: sayfa "
@@ -536,7 +541,7 @@
     // Puan ve hata oranı kalan bulgulara göre yeniden hesaplanır (ekranda tüm bulgular varsa)
     const d = sonuc.degerlendirme;
     if (!sonuc.kesildi && d) {
-      postJson("/degerlendir", { kelime: d.kelime, sayfa: d.sayfa, bulgular: sonuc.bulgular.map((b) => ({ kriter: b.kriter, adet: b.adet })) })
+      postJson("/degerlendir", { kelime: d.kelime, toplam_kelime: d.toplam_kelime, sayfa: d.sayfa, bulgular: sonuc.bulgular.map((b) => ({ kriter: b.kriter, adet: b.adet })) })
         .then((yeni) => { sonuc.degerlendirme = yeni; degerlendirmeyiCiz(yeni); })
         .catch(() => { /* puan eski hâliyle kalır */ });
     }
@@ -658,6 +663,17 @@
   // ---------------- Değerlendirme ----------------
   const sayi = (x, b = 2) => Number(x).toLocaleString("tr-TR", { maximumFractionDigits: b });
 
+  // Taranan ve tüm kelimelerin ne demek olduğu; taranmayan kelime varsa nedeni
+  function taranmaAciklamasi(d) {
+    const nereden = !sonuc.pdf ? "Metindeki" : sonuc.aralik ? "Seçtiğiniz sayfalardaki" : "Kitaptaki";
+    const bas = nereden + " " + sayi(d.toplam_kelime, 0) + " kelimenin ";
+    if (d.toplam_kelime <= d.kelime) return bas + "tamamı tarandı. Hata oranı bu sayıya göre hesaplanır.";
+    // Yuvarlama yüzünden taranmayan kelime varken "%100" yazmasın
+    const yuzde = Math.min(99.9, Math.round(1000 * d.kelime / d.toplam_kelime) / 10);
+    return bas + "%" + sayi(yuzde) + " kadarı tarandı. Kalan " + sayi(d.toplam_kelime - d.kelime, 0) + " kelime, atlanan "
+      + "etkinlik ve alıştırmalarda ya da düzgün okunamayan yerlerdedir. Hata oranı yalnızca taranan kelimelere göre hesaplanır.";
+  }
+
   function degerlendirmeyiCiz(d) {
     const kutu = $("#degerlendirme");
     kutu.className = "kart degerlendirme " + d.seviye;
@@ -674,7 +690,8 @@
     $("#deg-binde").textContent = sayi(d.binde);
     $("#deg-dogru").textContent = "%" + sayi(d.dogru_yuzde);
     $("#deg-sayfa").textContent = sayi(d.sayfa_basina);
-    $("#deg-kelime").textContent = sayi(d.kelime, 0);
+    $("#deg-kelime").textContent = sayi(d.kelime, 0) + " / " + sayi(d.toplam_kelime, 0);
+    $("#deg-kelime-ipucu").textContent = taranmaAciklamasi(d);
     const turler = $("#deg-turler");
     turler.replaceChildren();
     const enBuyuk = Math.max(1, ...Object.values(d.turler).map((t) => t.hata));
@@ -897,6 +914,15 @@
   rehber.addEventListener("toggle", () => { try { localStorage.setItem("rehber", rehber.open ? "acik" : "kapali"); } catch (_) { /* kaydedilemedi */ } });
 
   // ---------------- Olaylar ----------------
+  // [11, 12, 13, 20] -> "11–13, 20"
+  function sayfaListesi(sayfalar) {
+    const gruplar = [];
+    sayfalar.forEach((s) => {
+      const son = gruplar[gruplar.length - 1];
+      if (son && s === son[1] + 1) son[1] = s; else gruplar.push([s, s]);
+    });
+    return gruplar.map(([a, b]) => (a === b ? a : b === a + 1 ? a + ", " + b : a + "–" + b)).join(", ");
+  }
   const ornekMetin = () => (kitapTuru() === "ingilizce" ? ORNEK_METIN_EN : ORNEK_METIN);
   $("#sekme-pdf").addEventListener("click", () => sekmeSec(true));
   $("#sekme-metin").addEventListener("click", () => sekmeSec(false));

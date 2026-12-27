@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 from .degerlendirme import degerlendir, sayi_yaz
-from .metin import tr_kucuk
+from .metin import sayfa_listesi, tr_kucuk
 from .pdf import KITAP_TURLERI as TUR_ADLARI
 
 KRITER_ADLARI = {"ARGO": "Argo / uygunsuz", "YAZIM": "Yazım", "NOKTALAMA": "Noktalama"}
@@ -60,16 +60,17 @@ def html_yaz(sonuc, yol):
     sayilar = " · ".join(f"{KRITER_ADLARI[k]}: {v}" for k, v in sonuc.sayilar().items())
     ozel = ", ".join(f"{e(a)} ({n})" for a, n in sonuc.ozel_adlar.most_common()) or "yok"
     okunamayan = ", ".join(map(str, sonuc.okunamayan_sayfalar)) or "yok"
-    etkinlik = ", ".join(map(str, sonuc.etkinlik_sayfalari)) or "yok"
+    etkinlik = sayfa_listesi(sonuc.etkinlik_sayfalari) or "yok"
     d = degerlendir(sonuc)
     turler = " · ".join(f"{KRITER_ADLARI[k]}: {sayi_yaz(v['binde'])}" for k, v in d["turler"].items())
     degerlendirme = (
         f"<div class='deg'><p class='deg-ust'><span class='rozet {d['seviye']}'>{e(d['seviye_adi'])}</span> "
         f"Kalite puanı: <b>{d['puan']} / 100</b></p>"
         f"<p>{e(d['yorum'])}</p>"
-        f"<p><b>Hata oranı:</b> 1000 kelimede {sayi_yaz(d['binde'])} hata ({sayi_yaz(d['kelime'])} kelimede "
+        f"<p><b>Hata oranı:</b> 1000 kelimede {sayi_yaz(d['binde'])} hata (taranan {sayi_yaz(d['kelime'])} kelimede "
         f"{sayi_yaz(d['hata'])} yer) · hatasız kelime oranı %{sayi_yaz(d['dogru_yuzde'])} · "
         f"sayfa başına {sayi_yaz(d['sayfa_basina'])} hata</p>"
+        f"<p><b>Taranan / tüm kelimeler:</b> {sayi_yaz(d['kelime'])} / {sayi_yaz(d['toplam_kelime'])}</p>"
         f"<p><b>Türlere göre (1000 kelimede):</b> {turler}</p>"
         + "".join(f"<p>{e(u)}</p>" for u in d["uyarilar"])
         + f"<p class='not'>{e(d['not'])}</p></div>")
@@ -132,7 +133,7 @@ def pdf_yaz(sonuc, yol, tarih=""):
     govde = f"""
 <p class="etiket">DERS KİTABI DENETİM RAPORU</p>
 <h1>{e(sonuc.dosya_adi)}</h1>
-<p class="bilgi">{tur} · {sonuc.sayfa_sayisi} sayfa · {sonuc.paragraf_sayisi} paragraf · {sayi_yaz(d['kelime'])} kelime{(' · ' + e(tarih)) if tarih else ''}</p>
+<p class="bilgi">{tur} · {sonuc.sayfa_sayisi} sayfa · {sonuc.paragraf_sayisi} paragraf · taranan / tüm kelimeler: {sayi_yaz(d['kelime'])} / {sayi_yaz(d['toplam_kelime'])}{(' · ' + e(tarih)) if tarih else ''}</p>
 
 <table class="kutu"><tr>
 <td class="puan"><p class="puan-sayi" style="color:{renk}">{d['puan']}</p><p class="puan-alt">/ 100</p>

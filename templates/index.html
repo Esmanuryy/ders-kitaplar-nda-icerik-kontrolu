@@ -63,7 +63,7 @@
             <input type="radio" name="tur" value="ingilizce">
             <span class="tur-simge" aria-hidden="true">EN</span>
             <span class="tur-metin"><strong>İngilizce ders</strong><small>İngilizce ders ve çalışma kitapları</small>
-              <small class="tur-aciklama">Kitap İngilizceyse bunu seçin. Türkçe sözlük yerine İngilizce sözlük ve İngilizce noktalama kuralları kullanılır. Kitaptaki Türkçe paragraflar atlanır.</small></span>
+              <small class="tur-aciklama">Kitap İngilizceyse bunu seçin. Türkçe sözlük yerine İngilizce sözlük ve İngilizce noktalama kuralları kullanılır. Alıştırmalar ve Türkçe paragraflar atlanır, okuma parçaları denetlenir.</small></span>
           </label>
         </div>
         <p class="tur-neden"><strong>Neden soruyoruz?</strong> Site kitabın türünü kendisi anlamaz, siz seçersiniz. Formüllerdeki harf ve işaretler düz yazı kurallarına uymaz; “Sayısal” seçilince site bunları yanlışlıkla hata saymaz. “İngilizce” seçilince de İngilizce kelimeler Türkçe sözlükte aranmaz.</p>
@@ -195,8 +195,9 @@
           <div><dt>1000 kelimede hata</dt><dd id="deg-binde"></dd></div>
           <div><dt>Hatasız kelime</dt><dd id="deg-dogru"></dd></div>
           <div><dt>Sayfa başına hata</dt><dd id="deg-sayfa"></dd></div>
-          <div><dt>Taranan kelime</dt><dd id="deg-kelime"></dd></div>
+          <div class="kelime-orani"><dt>Taranan / tüm kelimeler</dt><dd id="deg-kelime"></dd></div>
         </dl>
+        <p class="ipucu" id="deg-kelime-ipucu"></p>
         <p class="ipucu"><b>Puan nasıl hesaplanıyor?</b> 100’den başlar. 1000 kelimedeki her hata 10 puan, her argo söz ayrıca 10 puan düşürür.</p>
         <div class="tur-oran" id="deg-turler"></div>
         <ul class="deg-uyari" id="deg-uyarilar"></ul>
@@ -348,6 +349,7 @@
     </dl>
     <h3>Sonuç ekranında</h3>
     <dl>
+      <div><dt>Taranan / tüm kelimeler</dt><dd>İlk sayı denetlenen kelimeler, ikinci sayı kitaptan okunan bütün kelimelerdir. Aradaki fark atlanan etkinlikler ve düzgün okunamayan yerlerdir. Oranlar taranan kelimelere göre hesaplanır.</dd></div>
       <div><dt>Kalite puanı</dt><dd>100 üzerinden verilir. 1000 kelimedeki her hata 10 puan, her argo söz ayrıca 10 puan düşürür.</dd></div>
       <div><dt>Sayfalara göre hata dağılımı</dt><dd>Hataların hangi sayfalarda çok olduğunu gösterir. Bir çubuğa basınca liste yalnızca o sayfaları gösterir.</dd></div>
       <div><dt>Tümü, Argo, Yazım, Noktalama</dt><dd>Listede yalnızca seçtiğiniz türdeki hataları gösterir.</dd></div>

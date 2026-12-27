@@ -105,6 +105,58 @@ class IngilizceTesti(unittest.TestCase):
         self.assertEqual(atlayan.etkinlik_sayfalari, [2])
         self.assertIn("scool", [b.kelime for b in hepsi.bulgular])
 
+    def pdf(self, *sayfalar, **secenek):
+        """Her sayfa için (y, metin) satırlarından bir PDF yapıp denetler."""
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "book.pdf"
+            with pymupdf.open() as belge:
+                for satirlar in sayfalar:
+                    sayfa = belge.new_page()
+                    for y, metin in satirlar:
+                        sayfa.insert_text((40, y), metin, fontsize=9)
+                belge.save(yol)
+            return self.d.pdf_denetle(yol, kitap_turu="ingilizce", **secenek)
+
+    def test_pdf_etkinlikler_atlanir(self):
+        """Yönerge, kelime kutusu, boşluk doldurma ve şıklar atlanır; aradaki okuma parçası denetlenir."""
+        sayfa = [(40, "5. Use the following jobs to label the pictures. There is an extra job."),
+                 (52, "wind enrgy technician virtual reality designer"),
+                 (100, "6. Listen again and fill in the blanks."),
+                 (130, "1. Jason is keen on wrking with ................................ ."),
+                 (160, "A) how to make a good carrer choice"),
+                 (200, "7. Read the text and answer the questions."),
+                 (240, "Wendy grew up in a small town near the sea. After high school, she decided to study law at"),
+                 (252, "university. She met many freinds there and they started a small company together."),
+                 (300, "1. Where did Wendy grow up in her chidhood?")]
+        s = self.pdf(sayfa)
+        self.assertEqual([b.kelime for b in s.bulgular], ["freinds"])
+        self.assertEqual(s.etkinlik_sayfalari, [1])
+        self.assertGreater(s.atlanan_kelime, 40)
+        hepsi = {b.kelime for b in self.pdf(sayfa, etkinlik_atla=False).bulgular}
+        self.assertLessEqual({"enrgy", "wrking", "carrer", "freinds", "chidhood"}, hepsi)
+
+    def test_konu_anlatimi_atlanmaz(self):
+        """Numaralı kural açıklaması ve emir cümlesi içeren düz yazı etkinlik sayılmaz."""
+        s = self.pdf([(40, "1. We use the Past Simple to talk about finished actoins in the past."),
+                      (90, "Put the eggs in a bowl and add some suger. Then bake the cake for an hour.")])
+        self.assertEqual([b.kelime for b in s.bulgular], ["actoins", "suger"])
+        self.assertEqual(s.etkinlik_sayfalari, [])
+
+    def test_pdf_yanlis_alarm_yok(self):
+        """Gerçek bir 11. sınıf kitabında çıkan yanlış alarmlar."""
+        s = self.pdf([(40, "Many people wanted this job last year. employment advances decline"),
+                      (80, "We use the verbs \u2018say\u2019and \u2018tell\u2019 in reported speech with many people."),
+                      (120, "They sent their CVs to catherine@ jobmail.com and waited for an answer."),
+                      (160, "People often say next week /nekswi:k/ when they are talking very fast.")], etkinlik_atla=False)
+        self.assertEqual([b.kelime for b in s.bulgular], [])
+        s = self.pdf([(40, "He is very tall. she is short and has got long hair.")])
+        self.assertEqual([(b.kelime, b.oneri) for b in s.bulgular], [("she", "She")])
+
+    def test_pdf_uzak_sayfalar_birlesmez(self):
+        """Küçük harfle başlayan satır, başka bir sayfadaki yarım satıra eklenmez; hata doğru sayfada gösterilir."""
+        s = self.pdf([(40, "Future jobs")], [(40, "Our town")], [(40, "talk about the freinds in our town and the places near the school.")])
+        self.assertEqual([(b.kelime, b.sayfa) for b in s.bulgular], [("freinds", 3)])
+
     def test_turkce_denetim_degismedi(self):
         """İngilizce denetimden sonra Türkçe denetim aynı sonucu verir."""
         metin = "Bu kitapta guzel resimler var."

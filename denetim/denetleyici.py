@@ -14,12 +14,12 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .buyuk_kucuk import harf_hatalari_bul
-from .ingilizce import IngilizceDenetim
+from .ingilizce import IngilizceDenetim, etkinlikleri_ayikla
 from .kelime import BUYUK_DENETIM_UZUNLUK, kelimeleri_denetle, tdk_adaylari
 from .metin import HARFLER, KELIME_RE, KOD_RE, adresleri_ort, kelime_govdesi, tr_kucuk
 from .noktalama import noktalama_bul
 from .ozel_isim import ozel_isimleri_ayir
-from .pdf import BOLUNME, KITAP_TURLERI, MATEMATIK, SUSLU, metin_paragraflari, pdf_paragraflari
+from .pdf import BOLUNME, KITAP_TURLERI, MATEMATIK, SUSLU, kelime_say, metin_paragraflari, paragraflari_birlestir, pdf_paragraflari, pdf_parcalari
 from .rapor import Bulgu, bulgulari_birlestir
 from .sozluk import Sozluk, liste_oku, yanlis_sozlugu_oku
 from .terim import terimleri_isaretle
@@ -57,6 +57,7 @@ class Sonuc:
     kitap_turu: str = "sozel"    # sozel / sayisal / ingilizce
     kelime_sayisi: int = 0       # denetlenen kelime sayısı (hata oranı için)
     aralik: tuple = None         # yalnızca bir sayfa aralığı denetlendiyse (ilk, son)
+    atlanan_kelime: int = 0      # denetlenmeyen yerlerdeki kelimeler (etkinlikler, okunamayan paragraflar…)
 
     def sayilar(self) -> dict:
         s = {"ARGO": 0, "YAZIM": 0, "NOKTALAMA": 0}
@@ -213,15 +214,14 @@ class Denetleyici:
         return bilinmeyen / len(kelimeler) >= OKUNAMAZ_ORANI
 
     # ------------------------------------------------------------------
-    def ingilizce_denetle(self, paragraflar, dosya_adi, ilerleme=None, pdf_metni=True, vurgulu=frozenset(),
-                          etkinlik_atla=False) -> Sonuc:
+    def ingilizce_denetle(self, paragraflar, dosya_adi, ilerleme=None, pdf_metni=True, vurgulu=frozenset()) -> Sonuc:
         """İngilizce ders kitabı: Türkçe kurallar ve TDK yerine ingilizce.py kullanılır."""
         basla = time.time()
         paragraflar = list(paragraflar)
         sonuc = Sonuc(dosya_adi, sayfa_sayisi=len({p[0] for p in paragraflar}), paragraf_sayisi=len(paragraflar),
                       kitap_turu="ingilizce")
         ham = self.ingilizce.denetle(paragraflar, sonuc, self.veri_klasoru, ilerleme or (lambda asama, yuzde: None),
-                                     pdf_metni, etkinlik_atla)
+                                     pdf_metni)
         sonuc.bulgular = bulgulari_birlestir(ham)
         terimleri_isaretle(sonuc.bulgular, vurgulu)
         sonuc.sure = round(time.time() - basla, 1)
@@ -255,10 +255,13 @@ class Denetleyici:
         sayisal = kitap_turu == "sayisal"
         basla = time.time()
         ilerleme = ilerleme or (lambda asama, yuzde: None)
-        paragraflar = self.suslu_basliklari_ayikla(
-            [(s, n, self.bolunmus_kelimeleri_birlestir(m)) for s, n, m in paragraflar])
+        hepsi = [(s, n, self.bolunmus_kelimeleri_birlestir(m)) for s, n, m in paragraflar]
+        paragraflar = self.suslu_basliklari_ayikla(hepsi)
         sonuc = Sonuc(dosya_adi, sayfa_sayisi=len({p[0] for p in paragraflar}), paragraf_sayisi=len(paragraflar),
                       kitap_turu=kitap_turu)
+        if len(paragraflar) < len(hepsi):
+            kalan = {(s, n) for s, n, _ in paragraflar}
+            sonuc.atlanan_kelime += sum(kelime_say(m) for s, n, m in hepsi if (s, n) not in kalan)
 
         tdk = None
         if tdk_kullan:
@@ -279,6 +282,7 @@ class Denetleyici:
             # Bozuk okunan paragraf yalnızca PDF'te olur; yapıştırılan metin olduğu gibi denetlenir.
             if pdf_metni and self.okunamaz_mi(metin.replace(MATEMATIK, " ")):
                 okunamayan.append(sayfa)
+                sonuc.atlanan_kelime += kelime_say(metin)
             else:
                 sonuc.kelime_sayisi += len(KELIME_RE.findall(adresleri_ort(metin.replace(MATEMATIK, " "))))
                 ham += self.paragraf_denetle(sayfa, par_no, metin, tdk, belge_ozel, onceki_matematik, sayisal,
@@ -296,20 +300,25 @@ class Denetleyici:
         """etkinlik_atla: kitaptaki etkinlik bölümleri (bilerek yanlış yazılmış alıştırmalar) denetlenmez.
         Sayısal kitaplarda örnek çözümler, uygulamalar ve alıştırmalar da atlanır."""
         ilerleme = ilerleme or (lambda asama, yuzde: None)
-        atlanan, vurgulu = [], set()
+        atlanan, vurgulu, sayac = [], set(), Counter()
         if kitap_turu == "ingilizce":                    # etkinlik başlıkları Türkçe değildir; ingilizce.py kendisi atlar
-            paragraflar = list(pdf_paragraflari(str(yol), lambda s, t: ilerleme(
-                f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(55 * s / t)), aralik=aralik, vurgulu=vurgulu))
-            sonuc = self.ingilizce_denetle(paragraflar, dosya_adi or Path(yol).name, ilerleme, True, frozenset(vurgulu),
-                                           etkinlik_atla)
+            parcalar = pdf_parcalari(str(yol), lambda s, t: ilerleme(
+                f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(55 * s / t)), aralik=aralik, vurgulu=vurgulu)
+            if etkinlik_atla:
+                parcalar = etkinlikleri_ayikla(parcalar, atlanan, sayac)
+            paragraflar = list(paragraflari_birlestir(parcalar, yakin=True))
+            sonuc = self.ingilizce_denetle(paragraflar, dosya_adi or Path(yol).name, ilerleme, True, frozenset(vurgulu))
+            sonuc.etkinlik_sayfalari = atlanan
+            sonuc.atlanan_kelime += sayac["atlanan"]
             sonuc.aralik = aralik
             return sonuc
         paragraflar = list(pdf_paragraflari(str(yol), lambda s, t: ilerleme(
             f"PDF'ten metin çıkarılıyor (sayfa {s}/{t})", int(18 * s / t)), etkinlik_atla, atlanan,
-            kitap_turu == "sayisal", aralik, vurgulu))
+            kitap_turu == "sayisal", aralik, vurgulu, sayac))
         sonuc = self.denetle(paragraflar, dosya_adi or Path(yol).name, tdk_kullan, ilerleme, kitap_turu,
                              vurgulu=frozenset(vurgulu))
         sonuc.etkinlik_sayfalari = atlanan
+        sonuc.atlanan_kelime += sayac["atlanan"]
         sonuc.aralik = aralik
         return sonuc
 
