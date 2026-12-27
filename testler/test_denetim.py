@@ -417,7 +417,7 @@ class GercekKitapHatalari(unittest.TestCase):
 
     def test_terimler_ve_yabanci_sozler_hata_sayilmaz(self):
         for metin in ["Bileşen cos ve sin ile bulunur.", "Bu kodonların sayısı azdır.", "Cisim elektroskopa yaklaştırılır.",
-                      "Buna rail gun teknolojisi denir.", "Küresel konumlama sistemi [global positioning system (globıl pozişıning sisstem)] kullanılır.",
+                      "Buna rail gun teknolojisi denir.", "Buna direct current adı verilir.", "Küresel konumlama sistemi [global positioning system (globıl pozişıning sisstem)] kullanılır.",
                       "Baumgartner'ın atlayışı izlendi, Zühal'in kitabı okundu.", "Suyun pH'ı ölçülür.", "1948’de de profesör oldu.",
                       "General Allenby [Alenbi] orduyu yönetti."]:
             self.assertEqual([b.kelime for b in denetle(metin)], [], metin)
@@ -425,7 +425,7 @@ class GercekKitapHatalari(unittest.TestCase):
     def test_gercek_hatalar_hala_bulunur(self):
         for metin, kelime in [("Tavuk, balık veya fasuleyenin içeriği incelendi.", "fasuleyenin"),
                               ("Yanal tomucuklarının gelişimi durur.", "tomucuklarının"), ("Bu gorev onemli bir iştir.", "onemli"),
-                              ("Ankara'de yaşıyoruz.", "Ankara'de"), ("Sen de de gel.", "de de"), ("Bakterilerin sayısı konsntrasyonda artar.", "konsntrasyonda")]:
+                              ("Ankara'de yaşıyoruz.", "Ankara'de"), ("Sen de de gel.", "de de"), ("Bu gun okula gittik.", "gun"), ("Bakterilerin sayısı konsntrasyonda artar.", "konsntrasyonda")]:
             self.assertIn(kelime, [b.kelime for b in denetle(metin)], metin)
 
 

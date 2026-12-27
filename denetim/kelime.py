@@ -6,6 +6,11 @@ yazılışı, sözlük kaydı ve TDK'deki etiketi kullanılır.
 import difflib
 import itertools
 import re
+from functools import lru_cache
+from pathlib import Path
+
+import spylls
+from spylls.hunspell import Dictionary
 
 from .metin import (BIRIMLER, HARFLER, KAYNAKCA_RE, KELIME_RE, UZATMA_RE, BUYUK_HARF, adresleri_ort, baglam_al,
                     cumle_basi_mi, kelime_govdesi, kelime_parcasi, tr_buyuk, tr_buyuk_ilk, tr_kucuk)
@@ -195,6 +200,18 @@ def yabanci_mi(kelime: str, sozluk) -> bool:
             and not sozluk.gecerli_mi(k) and not any(yazim_hatasina_benzer(kelime, o) for o in sozluk.oneriler(k)))
 
 
+@lru_cache(maxsize=1)
+def _ingilizce_sozluk():
+    """Yalnızca yan yana iki yabancı kelime görülünce yüklenir."""
+    return Dictionary.from_files(str(Path(spylls.__file__).parent / "hunspell" / "data" / "en" / "en_US"))
+
+
+def ingilizce_mi(kelime: str, sozluk) -> bool:
+    """Türkçede olmayan ama İngilizce sözlükte bulunan kelime: rail, gun, direct, current"""
+    k = tr_kucuk(kelime)
+    return bool(re.fullmatch(r"[a-z]{3,}", k)) and not sozluk.dogru_yazilmis_mi(k) and _ingilizce_sozluk().lookup(k)
+
+
 def yabanci_soz_icinde_mi(metin: str, m, sozluk) -> bool:
     """Yabancı bir sözün ya da okunuşunun parçası mı? Kelimenin yazımı Türkçe kurallarına göre denetlenmez.
       * yanındaki kelime de yabancı:         rail gun, head up display, Canis lupus familiaris
@@ -203,6 +220,8 @@ def yabanci_soz_icinde_mi(metin: str, m, sozluk) -> bool:
     sol, sag = re.search(rf"([{HARFLER}]{{2,}}) $", once), re.match(rf" ([{HARFLER}]{{2,}})", sonra)
     if any(k and k.group(1).islower() and yabanci_mi(k.group(1), sozluk) for k in (sol, sag)):
         return True
+    if any(k and ingilizce_mi(k.group(1), sozluk) for k in (sol, sag)) and ingilizce_mi(m.group(), sozluk):
+        return True                                                        # rail gun, direct current
     if (sol and m.group()[0].islower() and sol.group(1)[0].isupper() and yabanci_mi(sol.group(1), sozluk)
             and re.search(r"[(\[]\s*$", once[:sol.start()])):
         return True                                                        # (Lyciasalamandra antalyana)
