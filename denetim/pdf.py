@@ -42,6 +42,14 @@ BOLUNME = "\ue000"
 # i\u015fareti gibi \u00e7\u0131kar ("a !A", "A ,B"). Bu yaz\u0131 tiplerindeki metnin yerine bu i\u015faret konur; b\u00f6yle paragraflarda
 # kelimeler denetlenir ama noktalama denetlenmez.
 MATEMATIK = chr(0xE002)
+# İki yanındaki aynı kelime kitapta ayrı yerlerde (iki tablo hücresi, grafik etiketi, liste satırı) duruyor:
+# "Yağ içeren atıklar" + "atıklar". Metin birleşince yan yana gelirler ama kelime iki kez yazılmış sayılmaz.
+AYRI_YER = chr(0xE003)
+# Bu sözlerle bir etiket ya da liste satırı bitmez; satır sonunda bitip alt satırda yeniden başlıyorlarsa
+# ("based on the / the information") dar sütunda bile gerçekten iki kez yazılmışlardır.
+CUMLE_SOZU = frozenset("""bu şu ve veya ile için gibi ama fakat ancak ki de da en
+    the a an and or but of to in on at for from with by is are was were as if it i my your his their our its this he she
+    we they""".split())
 MATEMATIK_YAZI_TIPI = re.compile(r"^(?:[A-Z]{6}\+)?(?:MM|Cambria-?Math|Symbol|Euclid|MT-?Extra|MathType|STIX|ESRI)", re.I)
 
 
@@ -64,6 +72,34 @@ ICINDEKILER_RE = re.compile(r"(?:\.{3,}|…{2,})\s*\d*\s*$|\t\s*\d+\s*$")
 UST_BILGI_RE = re.compile(r"\d+|\d+\.\s*(?:Tema|TEMA)\b(?:\s*[/|–-].*)?|[A-ZÇĞİÖŞÜ][a-zçğıöşü]+")   # 54, "1. Tema / Sayılar", "Yaşam"
 YONERGE_RE = re.compile(r"[a-zçğıöşü](?:ınız|iniz|unuz|ünüz)\b")              # yazınız, inceleyiniz, cevaplayınız
 KONU_BASLIGI_RE = re.compile(r"^\d+\.\d+\.?\s+\S")                            # 1.6. ORGANİK MOLEKÜLLER
+
+
+def ayni_kelimeyle_mi(onceki: str, sonraki: str) -> bool:
+    """onceki metnin son kelimesi, sonraki metnin ilk kelimesiyle aynı mı?"""
+    son, ilk = re.search(r"[^\W\d_]{2,}$", onceki.rstrip()), re.match(r"[^\W\d_]{2,}", sonraki.lstrip())
+    return bool(son and ilk) and son.group().lower() == ilk.group().lower()
+
+
+def isareti_sil(bulgular) -> None:
+    """AYRI_YER işareti sitede ve raporlarda görünmesin diye bulguların yazılarından silinir."""
+    for b in bulgular:
+        b.kelime, b.oneri, b.baglam = (y.replace(AYRI_YER, "") for y in (b.kelime, b.oneri, b.baglam))
+
+
+def ayri_yerleri_isaretle(parca) -> str:
+    """Parçanın satır sonlarında tekrar eden kelimelerden ayrı yerlerde duranların arasına AYRI_YER koyar.
+    Yalnızca dolu bir cümle satırı alt satıra geçerken tekrar eden kelime ("... ve / ve ...") gerçek tekrar olabilir:
+    satır en az 4 kelimedir, hücrelerden oluşmaz ve alt satırın ilk kelimesi sığmayacak kadar doludur.
+    "ve", "bu", "the" gibi sözlerde (CUMLE_SOZU) satırın uzunluğuna bakılmaz."""
+    metin, satirlar = parca["metin"], parca["satirlar"]
+    sag = max(s["x1"] for s in satirlar)
+    for yer, i in reversed(parca["tekrarlar"]):
+        ust, kelime = satirlar[i], re.match(r"\s*(\w+)", metin[yer:]).group(1)
+        harf = (ust["x1"] - ust["x0"]) / max(1, ust["harf"])
+        kisa = ust["kelime"] < 4 or sag - ust["x1"] > harf * (len(kelime) + 1)
+        if ust["hucre"] or (kisa and kelime.lower() not in CUMLE_SOZU):
+            metin = metin[:yer].rstrip() + AYRI_YER + metin[yer:]
+    return metin
 
 
 def kelime_say(metin: str) -> int:
@@ -290,7 +326,8 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
     for x0, y0, x1, y1, metin in satirlar:
         yukseklik = y1 - y0
         if metin.startswith(SUSLU):                       # süslü başlık başka metne eklenmez
-            parcalar.append({"ilk": (round(y0), x0), "x0": x0, "y0": y0, "x1": x1, "y1": y1, "metin": metin, "suslu": 1})
+            parcalar.append({"ilk": (round(y0), x0), "x0": x0, "y0": y0, "x1": x1, "y1": y1, "metin": metin, "suslu": 1,
+                             "satirlar": [], "tekrarlar": []})
             continue
         def alt_satir(p):
             # Satır aralığı dar kitaplarda satır kutuları üst üste biner; alt satır yine de üsttekinin altında başlar.
@@ -307,13 +344,30 @@ def sayfa_bloklari(sayfa, etkinlik_atla=False, sayisal=False, vurgulu=None, deva
         for p in ([tireli] if tireli else adaylar):
             ayni = ayni_satir(p)
             if ayni or alt_satir(p):
+                tekrar = ayni_kelimeyle_mi(p["metin"], metin)
+                if ayni:
+                    hucre = x0 - p["x1"] > yukseklik * 0.35          # kelime arasından geniş boşluk: yan hücre
+                    if hucre and tekrar:
+                        p["metin"] = p["metin"].rstrip() + AYRI_YER
+                    ust = p["satirlar"][-1]
+                    ust.update(x1=x1, kelime=ust["kelime"] + len(metin.split()), harf=ust["harf"] + len(metin.strip()),
+                               hucre=ust["hucre"] or hucre)
+                else:
+                    if tekrar:
+                        p["tekrarlar"].append((len(p["metin"]), len(p["satirlar"]) - 1))
+                    p["satirlar"].append(satir_bilgisi(x0, x1, metin))
                 p["metin"] += (" " if ayni else "\n") + metin
                 p.update(x0=min(x0, p["x0"]) if ayni else x0, y0=y0, x1=x1, y1=y1)
                 break
         else:
-            parcalar.append({"ilk": (round(y0), x0), "x0": x0, "y0": y0, "x1": x1, "y1": y1, "metin": metin})
+            parcalar.append({"ilk": (round(y0), x0), "x0": x0, "y0": y0, "x1": x1, "y1": y1, "metin": metin,
+                             "satirlar": [satir_bilgisi(x0, x1, metin)], "tekrarlar": []})
     parcalar.sort(key=lambda p: p["ilk"])
-    return [p["metin"] for p in parcalar], etkinlik_y is not None, suruyor
+    return [ayri_yerleri_isaretle(p) if p["tekrarlar"] else p["metin"] for p in parcalar], etkinlik_y is not None, suruyor
+
+
+def satir_bilgisi(x0, x1, metin) -> dict:
+    return {"x0": x0, "x1": x1, "kelime": len(metin.split()), "harf": len(metin.strip()), "hucre": False}
 
 
 def _yarim_kalmis(metin: str) -> bool:
@@ -337,7 +391,7 @@ def paragraflari_birlestir(parcalar, yakin=False):
             son_sayfa, par_no = sayfa_no, 0
             while len(bekleyen) > 12:
                 yield tuple(bekleyen.pop(0))
-        if len(metin) < 3 or metin.isdigit():                 # sayfa numarası gibi parçalar
+        if len(metin.replace(AYRI_YER, "")) < 3 or metin.isdigit():                 # sayfa numarası gibi parçalar
             continue
         if re.match(r"[a-zçğıöşü]", metin):
             onceki = next((p for p in reversed(bekleyen) if _yarim_kalmis(p[2]) and SUSLU not in p[2]
@@ -348,7 +402,8 @@ def paragraflari_birlestir(parcalar, yakin=False):
                 elif onceki[2].endswith(("'", "’")):
                     onceki[2] += metin                                     # İzmir' + de
                 else:
-                    onceki[2] += " " + metin
+                    # Ayrı bir kutudan ya da sütundan gelen parça: ortak kelime iki kez yazılmış sayılmaz.
+                    onceki[2] += (AYRI_YER if ayni_kelimeyle_mi(onceki[2], metin) else "") + " " + metin
                 continue
         if bekleyen and _acik_kalmis(bekleyen[-1][2]) and not metin.startswith(SUSLU) and SUSLU not in bekleyen[-1][2]:
             bekleyen[-1][2] += (" / " if metin[0].isupper() else " ") + metin

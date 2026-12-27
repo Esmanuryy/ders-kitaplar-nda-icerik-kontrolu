@@ -19,7 +19,7 @@ from .kelime import BUYUK_DENETIM_UZUNLUK, kelimeleri_denetle, tdk_adaylari
 from .metin import HARFLER, KELIME_RE, KOD_RE, adresleri_ort, kelime_govdesi, tr_kucuk
 from .noktalama import noktalama_bul
 from .ozel_isim import ozel_isimleri_ayir
-from .pdf import BOLUNME, KITAP_TURLERI, MATEMATIK, SUSLU, kelime_say, metin_paragraflari, paragraflari_birlestir, pdf_paragraflari, pdf_parcalari
+from .pdf import AYRI_YER, BOLUNME, KITAP_TURLERI, MATEMATIK, SUSLU, isareti_sil, kelime_say, metin_paragraflari, paragraflari_birlestir, pdf_paragraflari, pdf_parcalari
 from .rapor import Bulgu, bulgulari_birlestir
 from .sozluk import Sozluk, liste_oku, yanlis_sozlugu_oku
 from .terim import terimleri_isaretle
@@ -191,6 +191,8 @@ class Denetleyici:
         # noktalama denetlenmez.
         matematik = MATEMATIK in metin or (sayisal and bool(FORMUL_RE.search(metin)))
         metin = metin.replace(MATEMATIK, " ")
+        if not pdf:                                  # yapıştırılan metinde sayfa düzeni yoktur, her tekrar aranır
+            metin = metin.replace(AYRI_YER, "")
         bulgular = kelimeleri_denetle(sayfa, par_no, metin, self.listeler, self.sozluk, tdk, belge_ozel,
                                       matematik or onceki_matematik, pdf)
         gorulen = {(b.kelime, b.baglam) for b in bulgular}
@@ -199,6 +201,7 @@ class Denetleyici:
                      if (b.kelime, b.baglam) not in gorulen]
         if not matematik:
             bulgular += noktalama_bul(sayfa, par_no, metin, self.sozluk, pdf)
+        isareti_sil(bulgular)
         # "Bu hata değil" ile izin verilen kelimeler hangi kural yakalamış olursa olsun yazım hatası sayılmaz
         # (sık yapılan yanlışlar listesindeki "herkez", küçük harfli özel isim "mehmet" gibi).
         izinli = self.listeler.izinli_kokler

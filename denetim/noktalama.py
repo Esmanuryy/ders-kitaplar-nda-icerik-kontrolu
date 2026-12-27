@@ -60,8 +60,15 @@ ISIM_OLABILEN = frozenset("""deniz güneş dünya ay doğu batı kuzey güney ay
     başbakan başkomutan harbiye gazi profesör öğretmen millî milli ulusal genel""".split())
 
 
+# Yalnızca ikileme olarak kullanılan yansıma sözler sözlükte tek başına bulunmaz.
+YANSIMA_IKILEME = frozenset("""çağıl şırıl gürül fokur kıpır pırıl ışıl mışıl hışır fısır lıkır tıkır takır patır kütür
+    çatır cıvıl vızır fıkır kıkır şapır harıl foşur zangır tir efil buram lapa""".split())
+
+
 def ikileme_olabilir(kucuk, sozluk) -> bool:
     """bol bol, koşa koşa, meraklı meraklı doğrudur; "okula okula" gibi hâl ekli isim tekrarı değildir."""
+    if kucuk in YANSIMA_IKILEME:
+        return True
     if kucuk in IKILEME_OLMAZ:
         return False
     # İkileme olabilecekler: eksiz kelime (bol bol, yavaş yavaş, ev ev) ve -a/-e ile kurulan zarf (koşa koşa,
@@ -159,6 +166,7 @@ def noktalama_bul(sayfa, par_no, metin, sozluk, pdf=False) -> list[Bulgu]:
         if (tr_kucuk(onceki.group()) == tr_kucuk(simdiki.group()) and len(onceki.group()) > 1
                 and metin[onceki.end():simdiki.start()].strip() == ""
                 and not (onceki.group()[0].isupper() and simdiki.group()[0].isupper())   # tablo başlığı: Temanın Temanın
+                and not (onceki.group()[0].isupper() and not sozluk.gecerli_mi(tr_kucuk(simdiki.group())))   # Cossus cossus
                 and not ikileme_olabilir(tr_kucuk(onceki.group()), sozluk)):
             ekle(f"{onceki.group()} {simdiki.group()}", "Aynı kelime yanlışlıkla iki kez yazılmış.",
                  f"Doğrusu: «{onceki.group()}»", onceki.start(), simdiki.end())

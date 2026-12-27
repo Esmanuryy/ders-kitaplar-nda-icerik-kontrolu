@@ -160,6 +160,43 @@ class PdfOkuma(unittest.TestCase):
         self.assertIn("Veriyi işlemek", metinler)
 
 
+    def tekrarlar(self, *yazilar):
+        """yazilar: (x, y, metin). PDF'e bu yerlere yazar, iki kez yazılmış sayılan kelimeleri verir."""
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "tekrar.pdf"
+            belge = pymupdf.open()
+            sayfa = belge.new_page()
+            sayfa.insert_font(fontname="tr", fontfile="C:/Windows/Fonts/arial.ttf")
+            for x, y, metin in yazilar:
+                sayfa.insert_text((x, y), metin, fontname="tr", fontsize=10)
+            belge.save(yol)
+            belge.close()
+            bulgular = D.pdf_denetle(yol, tdk_kullan=False, kitap_turu="sayisal").bulgular
+        self.assertFalse(any("\ue003" in b.kelime + b.oneri + b.baglam for b in bulgular))
+        return [b.kelime for b in bulgular if "iki kez" in b.aciklama]
+
+    def test_ayri_yerlerdeki_ayni_kelime_tekrar_sayilmaz(self):
+        # Grafik etiketleri: "Karbonhidrat / içeren atıklar", "Protein içeren / atıklar", "Yağ içeren / atıklar"
+        self.assertEqual(self.tekrarlar((182, 372, "Karbonhidrat"), (183, 382, "içeren atıklar"),
+                                        (243, 372, "Protein içeren"), (252, 382, "atıklar"),
+                                        (320, 372, "Yağ içeren"), (325, 382, "atıklar")), [])
+        # Alt alta kavram listesi
+        self.assertEqual(self.tekrarlar((50, 100, "standart oluşum entalpisi"), (50, 113, "tepkime"),
+                                        (50, 126, "tepkime derecesi"), (50, 139, "tepkime hızı")), [])
+        # Tablo hücreleri
+        self.assertEqual(self.tekrarlar((50, 100, "yapılan"), (120, 100, "yapılan"), (190, 100, "yapılan")), [])
+
+    def test_gercek_tekrar_pdfte_bulunur(self):
+        self.assertEqual(self.tekrarlar((50, 100, "Sapçık başçığı taşır ve ve onun hareketliliğini sağlar.")), ["ve ve"])
+        # Dolu satırın sonundaki kelime alt satırın başında yeniden yazılmış
+        self.assertEqual(self.tekrarlar((50, 100, "Kitabı okuyan öğrenciler simülasyona kolayca ulaşmak"),
+                                        (50, 113, "ulaşmak için karekodu telefonla okutur ve sonucu yazar.")),
+                         ["ulaşmak ulaşmak"])
+        # Dar sütunda bağlaç
+        self.assertEqual(self.tekrarlar((50, 100, "bitkiler ve"), (50, 113, "ve hayvanlar"), (50, 126, "birlikte yaşar.")),
+                         ["ve ve"])
+
+
 class BolunmusKelime(unittest.TestCase):
     def test_tireyle_bolunen_kelime_birlesir(self):
         sonuc = D.metin_denetle("Öğrenciler kita-\nplarını okudu. Biz İzmir'\nde yaşıyoruz. Okuma-\nyazma öğrendik.", False)
@@ -306,6 +343,8 @@ class YeniOzellikler(unittest.TestCase):
         for metin in ["Bol bol kitap oku, yavaş yavaş ilerle.", "Koşa koşa geldi, durup durup sarıldı."]:
             self.assertEqual([b.kelime for b in denetle(metin)], [])
         self.assertIn("geliştirir geliştirir", [b.kelime for b in denetle("Okumak insanı geliştirir geliştirir.")])
+        for metin in ["Kestane ağacında Cossus cossus larvaları yaşar.", "Nehirler çağıl çağıl akıyordu."]:
+            self.assertFalse(any("iki kez" in b.aciklama for b in denetle(metin)), metin)
 
     def test_harf_yeri_karisan_kelimeye_dogru_oneri(self):
         bulgu = [b for b in denetle("A = Keşistir(f, x) olur.") if b.kelime == "Keşistir"][0]

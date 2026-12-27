@@ -23,7 +23,7 @@ from spylls.hunspell import Dictionary
 from .metin import (BIRIMLER, HARFLER, KELIME_RE, KOD_RE, ROMA_RAKAMI_RE, UZATMA_RE, adresleri_ort, baglam_al,
                     cumle_basi_mi, kelime_parcasi, tr_kucuk)
 from .noktalama import dogrusu, cevre, harf_harf_yazilmis
-from .pdf import BOLUNME, MATEMATIK, SUSLU, kelime_say
+from .pdf import BOLUNME, MATEMATIK, SUSLU, isareti_sil, kelime_say
 from .rapor import Bulgu
 
 SOZLUK_YOLU = Path(spylls.__file__).parent / "hunspell" / "data" / "en" / "en_US"
@@ -515,6 +515,7 @@ class IngilizceDenetim:
             ham += self.paragraf_denetle(sayfa, no, metin, pdf, adlar, izinli, noktalama=not matematik)
             if i % 50 == 0 or i == len(hazir):
                 ilerleme(f"Metin denetleniyor (paragraf {i}/{len(hazir)})", 62 + int(36 * i / len(hazir)))
+        isareti_sil(ham)
         sonuc.okunamayan_sayfalar = sorted(set(bozuk))
         # Metnin çoğu Türkçeyse kullanıcı türü yanlış seçmiştir; "hata yok" sanılmasın diye sitede uyarı gösterilir.
         sonuc.tdk_durum = "ingilizce_degil" if turkce > len(hazir) else "ingilizce_kismen" if turkce else "ingilizce"
